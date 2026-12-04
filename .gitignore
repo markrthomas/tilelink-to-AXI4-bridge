@@ -74,3 +74,4 @@ sim/synth_*.v
 sim/synth_*.log
 /metrics/_capture/
 /.railway-import/
+/metrics/__pycache__/
