@@ -72,3 +72,5 @@ cocotb/results.xml
 # tapeout-readiness synth artifacts
 sim/synth_*.v
 sim/synth_*.log
+/metrics/_capture/
+/.railway-import/
