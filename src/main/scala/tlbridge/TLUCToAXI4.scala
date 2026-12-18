@@ -42,8 +42,21 @@ import chisel3.util._
   */
 class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val io = IO(new Bundle {
-    val tl  = new TLUCSlaveIO(p)
-    val axi = new AxiMasterIO(p)
+    val tl   = new TLUCSlaveIO(p)
+    val axi  = new AxiMasterIO(p)
+    // Diagnostic status for a writeback error (AXI B RESP SLVERR/DECERR on a
+    // ReleaseData write) that cannot be reported on the TL face, since a
+    // ReleaseAck has no legal "denied" encoding.  Sticky, reset-only: the
+    // flag and first-occurrence context hold, and the count saturates, until
+    // module reset.
+    val diag = Output(new Bundle {
+      val wbErr       = Bool()                // >=1 ReleaseData writeback was denied by AXI
+      val wbErrCount  = UInt(8.W)             // count of denied writebacks, saturating at 255
+      val firstSource = UInt(p.sourceBits.W)  // TL source id of the first denied writeback
+      val firstAddr   = UInt(p.addrBits.W)    // address of the first denied writeback
+      val firstSize   = UInt(p.sizeBits.W)    // TL size of the first denied writeback
+      val firstResp   = UInt(2.W)             // AXI BRESP of the first (0b10 SLVERR, 0b11 DECERR)
+    })
   })
 
   // ----------------------------------------------------------------------
@@ -207,6 +220,16 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val relSize    = RegInit(0.U(p.sizeBits.W))
   val relAddr    = RegInit(0.U(p.addrBits.W))
   val relBeats   = RegInit(0.U((p.sizeBits + 1).W))
+
+  // Sticky diagnostic status (reset-only) for a denied ReleaseData writeback,
+  // which cannot be reported on the ReleaseAck.  Driven onto io.diag; captured
+  // in the sRelBresp B-handler below.
+  val diagWbErr      = RegInit(false.B)
+  val diagWbErrCount = RegInit(0.U(8.W))
+  val diagFirstSrc   = RegInit(0.U(p.sourceBits.W))
+  val diagFirstAddr  = RegInit(0.U(p.addrBits.W))
+  val diagFirstSize  = RegInit(0.U(p.sizeBits.W))
+  val diagFirstResp  = RegInit(0.U(2.W))
 
   val relCanAcceptC = (relState === sRelIdle)
   val relPeekData   = (relState === sRelIdle)       // peek-don't-fire for ReleaseData
@@ -681,9 +704,32 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   when(relState === sRelBresp && relBValid) {
     io.axi.b.ready := true.B
     when(io.axi.b.fire) {
-      // A writeback B RESP error is intentionally dropped: a ReleaseAck
-      // cannot carry denied (see the D-channel release case above).
+      // A writeback B RESP error cannot be signalled on the ReleaseAck (a
+      // ReleaseAck has no legal "denied"; see the D-channel release case
+      // above).  Rather than drop it silently, record it in the sticky
+      // diagnostic status: on the first occurrence capture its context, then
+      // raise the sticky flag and bump a saturating (0..255) count.
+      when(io.axi.b.bits.resp(1)) {
+        when(!diagWbErr) {
+          diagFirstSrc  := relSource
+          diagFirstAddr := relAddr
+          diagFirstSize := relSize
+          diagFirstResp := io.axi.b.bits.resp
+        }
+        diagWbErr := true.B
+        when(diagWbErrCount =/= 255.U) { diagWbErrCount := diagWbErrCount + 1.U }
+      }
       relState := sRelAck
     }
   }
+
+  // ----------------------------------------------------------------------
+  // Diagnostic status outputs (sticky, reset-only).
+  // ----------------------------------------------------------------------
+  io.diag.wbErr       := diagWbErr
+  io.diag.wbErrCount  := diagWbErrCount
+  io.diag.firstSource := diagFirstSrc
+  io.diag.firstAddr   := diagFirstAddr
+  io.diag.firstSize   := diagFirstSize
+  io.diag.firstResp   := diagFirstResp
 }

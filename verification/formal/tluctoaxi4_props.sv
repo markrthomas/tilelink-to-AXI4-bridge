@@ -138,6 +138,14 @@ module tluctoaxi4_props (
     wire        io_axi_ar_bits_region;
     wire        io_axi_r_ready;
 
+    // Diagnostic status outputs (sticky writeback-error register).
+    wire        io_diag_wbErr;
+    wire [7:0]  io_diag_wbErrCount;
+    wire [3:0]  io_diag_firstSource;
+    wire [31:0] io_diag_firstAddr;
+    wire [5:0]  io_diag_firstSize;
+    wire [1:0]  io_diag_firstResp;
+
     TLUCToAXI4 dut (
         .clock(clock), .reset(reset),
         // A
@@ -226,7 +234,14 @@ module tluctoaxi4_props (
         .io_axi_r_bits_id(io_axi_r_bits_id),
         .io_axi_r_bits_data(io_axi_r_bits_data),
         .io_axi_r_bits_resp(io_axi_r_bits_resp),
-        .io_axi_r_bits_last(io_axi_r_bits_last)
+        .io_axi_r_bits_last(io_axi_r_bits_last),
+        // Diagnostic status
+        .io_diag_wbErr(io_diag_wbErr),
+        .io_diag_wbErrCount(io_diag_wbErrCount),
+        .io_diag_firstSource(io_diag_firstSource),
+        .io_diag_firstAddr(io_diag_firstAddr),
+        .io_diag_firstSize(io_diag_firstSize),
+        .io_diag_firstResp(io_diag_firstResp)
     );
 
     // ======================================================================
@@ -555,5 +570,33 @@ module tluctoaxi4_props (
     // C-UC-5 — GrantAck completes the Acquire flow (E.fire while
     //          acq_pending).
     always @(*) cover (chk && e_fire && acq_pending);
+
+    // ======================================================================
+    // DIAG — sticky writeback-error status.  A denied ReleaseData writeback
+    //        (AXI BRESP error) cannot be signalled on the ReleaseAck, so the
+    //        bridge records it on io.diag instead; these prove that register.
+    // ======================================================================
+
+    // D-UC-1 — the sticky flag is set iff at least one error has been counted.
+    always @(*) if (chk)
+        assert (io_diag_wbErr == (io_diag_wbErrCount != 8'd0));
+
+    // D-UC-2 — the captured first BRESP is an error code (bit 1 high).
+    always @(*) if (chk && io_diag_wbErr)
+        assert (io_diag_firstResp[1]);
+
+    // D-UC-3 — sticky + monotonic: the flag never self-clears and the count
+    //          never decreases (it only ever increments, saturating at 255).
+    always @(posedge clock) if (chk) begin
+        if ($past(io_diag_wbErr)) assert (io_diag_wbErr);
+        assert (io_diag_wbErrCount >= $past(io_diag_wbErrCount));
+    end
+
+    // C-UC-6 — a writeback error is reachable and gets recorded.
+    always @(*) cover (chk && io_diag_wbErr);
+
+    // C-UC-7 — the count advances past the first error (distinct from the
+    //          frozen first-occurrence capture).
+    always @(*) cover (chk && io_diag_wbErrCount >= 8'd2);
 
 endmodule

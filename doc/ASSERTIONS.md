@@ -291,6 +291,14 @@ behaviors.  All formal artifacts live at
 | F-UC-5 | AcquireBlock AR is aligned to beatBytes, `burst=INCR`, `size=log2(beatBytes)`, and `lock=0` (atomic engine is the only one that asserts AxLOCK) | Acquire |
 | — | `D.ReleaseAck` never carries `corrupt` or `denied` (bridge ties to 0) | Release |
 | — | `D.Grant` never carries `corrupt` | Acquire (no-data path) |
+| D-UC-1 | `io_diag_wbErr == (io_diag_wbErrCount != 0)` — sticky writeback-error flag is set iff ≥1 error counted | Release / diag |
+| D-UC-2 | When `io_diag_wbErr`, `io_diag_firstResp[1]` is set — the captured first BRESP is an error (SLVERR/DECERR) | Release / diag |
+| D-UC-3 | Sticky + monotonic: `io_diag_wbErr` never self-clears and `io_diag_wbErrCount` never decreases (saturates at 255) | Release / diag |
+
+A denied `ReleaseData` writeback cannot be reported on the `ReleaseAck`
+(no legal `denied`), so it is recorded in the sticky, reset-only
+`io_diag` status register; D-UC-1..3 prove that register and cover goals
+C-UC-6 (error reachable) / C-UC-7 (count reaches ≥2) exercise it.
 
 **Result:** all pass at BMC depth 30 (`make formal-uc`).
 
