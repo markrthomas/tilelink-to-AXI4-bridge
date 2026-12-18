@@ -140,7 +140,7 @@ CHI_VERILATOR_FLAGS := \
     -Mdir $(CHI_BUILD) \
     -CFLAGS "-std=c++17 -O2"
 
-.PHONY: help all elab elab-widths build sim run syn dft lp ppa pkg lint lint-decoder lint-widths lint-ulite lint-uc lint-chi \
+.PHONY: help all elab elab-widths build sim run syn dft lp ppa gls pkg lint lint-decoder lint-widths lint-ulite lint-uc lint-chi \
         check \
         build-ulite sim-ulite cocotb-ulite formal-ulite regress regress-ulite \
         build-uc sim-uc cocotb-uc formal-uc regress-uc \
@@ -346,10 +346,21 @@ ppa:
 	@command -v yosys >/dev/null 2>&1 || { echo "[PPA] yosys not on PATH; skipping"; exit 0; }
 	@bash $(CURDIR)/syn/ppa/ppa.sh
 
+# gls: T6 gate-level sim (Yosys + Verilator, OSS — no PDK). Elaborates Chisel -> SV if
+#      needed, Yosys-synthesizes each top to a generic-gate netlist ($_ primitives,
+#      -noexpr), then Verilates the netlist + Yosys simcells.v with the SAME C++ harness
+#      (test/cpp/tb_*.cpp) and runs its scoreboard against the gates. PASS = scoreboard
+#      clean (0 errors), the identical assertion the RTL sim uses. Timing (SDF) GLS =
+#      needs-pdk. The kit's iverilog GLS does not apply here — see syn/gls/T6_PLAN.md.
+gls:
+	@command -v yosys >/dev/null 2>&1     || { echo "[GLS] yosys not on PATH; skipping"; exit 0; }
+	@command -v verilator >/dev/null 2>&1 || { echo "[GLS] verilator not on PATH; skipping"; exit 0; }
+	@bash $(CURDIR)/syn/gls/gls.sh
+
 # pkg: T7 packaging gate (OSS). Elaborates Chisel -> SV if needed, then validates the
 #      IP-XACT (IEEE 1685-2014) components: well-formed + structural + a hard IP-XACT<->SV
-#      model-port match per top (fails on drift). (T6 iverilog GLS is n/a for this Chisel/
-#      C++-TB block — the Verilator-netlist recipe is in syn/gls/T6_PLAN.md.)
+#      model-port match per top (fails on drift). (T6 gate-level sim runs via `make gls`
+#      — the Verilator-netlist path in syn/gls/T6_PLAN.md.)
 pkg:
 	@command -v xmllint >/dev/null 2>&1 || { echo "[PKG] xmllint not on PATH; skipping"; exit 0; }
 	@bash $(CURDIR)/pkg/check_ipxact.sh
