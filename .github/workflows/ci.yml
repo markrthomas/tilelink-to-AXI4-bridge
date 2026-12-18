@@ -100,6 +100,8 @@ jobs:
           version: '2026-04-13'
       - name: BMC + cover (make formal)
         run: make formal
+      - name: ULite BMC + cover (make formal-ulite)
+        run: make formal-ulite
 
   # TL-C → CHI bridge — full surface in one job (lint + directed +
   # randomized sim via regress-chi, BMC depth 30 + cover, cocotb,
