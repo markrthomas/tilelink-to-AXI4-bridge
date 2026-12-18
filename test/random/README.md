@@ -59,25 +59,41 @@ orphaned/duplicate responses, final memory vs the reference model, and peak conc
 - **B5 — multi-top:** give `tb_ulite.cpp` / `tb_uc.cpp` the same `+seed` sweep so
   TLULToAXILite and TLUCToAXI4 join the random tier (today only TL-UH has it).
 
-## Open findings
+## Findings (both fixed — TB stimulus only, no DUT change)
 
-### F1 — same-source concurrent Put+Get response mis-pairing *(OPEN — owner triage)*
+The sweep's original source/address assignment generated **ambiguous stimulus**: two classes
+of concurrent access whose outcome TileLink does not define (it orders independent
+transactions no more than it orders responses). The bridge is not at fault; the enqueue-order
+reference model simply can't predict a nondeterministic hardware ordering. Both were caught
+by the seed sweep (~2% of seeds) and fixed in `tb_main.cpp` with the payload RNG stream left
+byte-identical. Corpus entries `rr0001-4` are now `fixed:true` (fail-before / pass-after),
+so `rr-replay` gates on them.
 
-Corpus `rr0001` (seed 5), `rr0002` (seed 20), `rr0003` (seed 23) — ~3 in 40 seeds — all
-one root cause. The sweep assigns sources as `src = ((t*7)+(rng()&7))&0xF`, which can leave
-**two transactions outstanding on the same source id** (e.g. jobs 35 & 36 both source 7: a
-Put and a Get). They go to the bridge's independent write/read engines (AXI **B** vs **R**
-channels, no mutual ordering), so their TL-D responses can return out of order. The
-scoreboard (`tb_main.cpp:~772`) matches responses to jobs **per-source in FIFO order**,
-assuming strict per-source ordering, so it mis-pairs the two → opcode / size / Get-data
-mismatches.
+### F1 — same-source concurrent Put+Get response mis-pairing *(FIXED)*
 
-**Hypothesis: illegal stimulus, not a DUT bug.** TileLink requires a source id to uniquely
-identify an *outstanding* transaction; the random assignment violates that. Candidate fixes
-(all TB-side, **owner's call** per `CLAUDE.md` "default stimulus"): keep source ids unique
-among in-flight jobs, serialise same-source ops, or match responses by content rather than
-per-source FIFO. Not fixed here — recorded so it cannot be lost and `rr-replay` reports it
-until the owner decides. Confirm against `doc/DESIGN_SPEC.md` before any change.
+`rr0001` (seed 5, opcode mismatch), `rr0002` (seed 20, size mismatch). The old
+`src = ((t*7)+(rng()&7))&0xF` could leave **two transactions outstanding on one source id**
+(e.g. jobs 35 & 36 both source 7: a Put and a Get). They use the bridge's independent
+write/read engines (AXI **B** vs **R**, no mutual ordering), so their TL-D responses return
+out of order, and the per-source-FIFO scoreboard (`tb_main.cpp:~772`) mis-pairs them —
+illegal stimulus, since TileLink requires a source id to uniquely identify an *outstanding*
+transaction. **Fix:** partition the source id by engine family (writes 0-3, reads 4-7, hints
+8-11) and drain the sweep before the atomic-stress section, so no id is ever shared by two
+engines at once. The 1-deep engines serialise reuse within a family, keeping per-source
+responses in enqueue order.
+
+### F2 — concurrent same-address read/write hazard *(FIXED)*
+
+`rr0003` (seed 23), `rr0004` (seed 139, multi-beat). A Get read data its enqueue-time
+snapshot expected to be 0: a Put enqueued **after** the Get, to the same address, raced ahead
+of it on the independent AXI R/W channels (the end-of-test memory check still matched,
+confirming a reorder, not lost data). TileLink gives no ordering between independent
+transactions, so a concurrent same-address Get+Put is ambiguous stimulus. **Fix:** reads/hints
+and writes use **disjoint address halves** (reads `0x000-0x7FF`, writes `0x800-0xFFF`), so a
+Get and a Put are never concurrently outstanding to the same address. Gets read data written
+only by the drained directed phase (or left at 0) — always deterministic. Coverage is
+unaffected (260/272 = 95.6% line, vs 95.1% before; both halves of the address range are still
+exercised).
 
 ## Rules (swarm doctrine, `CLAUDE.md`)
 

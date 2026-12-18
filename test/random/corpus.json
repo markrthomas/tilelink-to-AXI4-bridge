@@ -55,9 +55,9 @@
   "config": "seed-sweep",
   "seed": 5,
   "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N (source=N): opcode got=N want=N",
-  "fixed": false,
-  "note": "OPEN — needs owner triage; do NOT auto-fix (DUT/stimulus boundary). Repro: (cd build && ./VTLUHToAXI4 +seed=5) -> 3 errors. jobs 35 & 36 are both source=7 and concurrently outstanding (a Put and a Get); they go to the bridge's independent write/read engines (AXI B vs R channels, no mutual ordering) so their D responses return out of order. The scoreboard (tb_main.cpp:~772) matches responses to jobs per-source in FIFO order, assuming strict per-source ordering, so it mis-pairs them (opcode/size/data mismatches). ROOT-CAUSE HYPOTHESIS: illegal stimulus, not a DUT bug — TileLink requires a source id to uniquely identify an *outstanding* transaction, and the random source assignment `src=((t*7)+(rng()&7))&0xF` can leave two outstanding on one id. FIX CANDIDATE (TB, owner's call per CLAUDE.md 'default stimulus'): keep source ids unique among in-flight jobs, or match responses by content instead of per-source FIFO. See README.md 'Open finding F1'.",
-  "fixed_by": ""
+  "fixed": true,
+  "note": "F1 (source-id response mis-pairing). Before: (cd build && ./VTLUHToAXI4 +seed=5) -> 3 errors; jobs 35 & 36 both source=7 (a Put and a Get) left concurrently outstanding on one id, their D responses raced across the bridge's independent AXI B/R channels, and the per-source-FIFO scoreboard (tb_main.cpp:~772) mis-paired them. Root cause: illegal stimulus (TileLink requires a source id to uniquely identify an outstanding transaction), not a DUT bug. After: the sweep partitions source ids by engine family (writes 0-3, reads 4-7, hints 8-11) and drains before the atomic section, so no id is shared by two engines at once -> PASS. No DUT change. See README.md F1.",
+  "fixed_by": "swarm/2026-12-18-rr-f1f2 (TB stimulus fix, no DUT change)"
  },
  {
   "id": "rr0002",
@@ -65,9 +65,9 @@
   "config": "seed-sweep",
   "seed": 20,
   "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N (source=N): size got=N want=N",
-  "fixed": false,
-  "note": "OPEN — same root cause as rr0001 (source-id reuse while outstanding; different symptom: size mismatch from a mis-paired response). Repro: (cd build && ./VTLUHToAXI4 +seed=20) -> 4 errors. See README.md 'Open finding F1'.",
-  "fixed_by": ""
+  "fixed": true,
+  "note": "F1 (source-id response mis-pairing; size-mismatch symptom of a mis-paired response). Before: +seed=20 -> 4 errors. Fixed by the same family-partition + drain as rr0001. See README.md F1.",
+  "fixed_by": "swarm/2026-12-18-rr-f1f2 (TB stimulus fix, no DUT change)"
  },
  {
   "id": "rr0003",
@@ -75,8 +75,18 @@
   "config": "seed-sweep",
   "seed": 23,
   "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N Get @H beat N: got H want H",
-  "fixed": false,
-  "note": "OPEN — same root cause as rr0001 (source-id reuse while outstanding; symptom: Get data mismatch from a mis-paired response). Repro: (cd build && ./VTLUHToAXI4 +seed=23). See README.md 'Open finding F1'.",
-  "fixed_by": ""
+  "fixed": true,
+  "note": "F2 (concurrent same-address read/write hazard). Before: +seed=23 -> job 48 Get @0xce0 beat 2 read 0xf4..00 but the enqueue-order reference expected 0; a Put enqueued *after* the Get to the same address raced ahead of it (independent AXI R/W channels, no cross-engine ordering). The end-of-test memory check still matched, confirming a reorder rather than lost data. Root cause: TileLink orders independent transactions no more than responses, so the sweep's concurrent same-address Get+Put was ambiguous stimulus, not a DUT bug. After: the sweep gives reads/hints and writes disjoint address halves (reads 0x000-0x7FF, writes 0x800-0xFFF) so a Get and a Put never alias while concurrent -> PASS. No DUT change. See README.md F2.",
+  "fixed_by": "swarm/2026-12-18-rr-f1f2 (TB stimulus fix, no DUT change)"
+ },
+ {
+  "id": "rr0004",
+  "kind": "repro",
+  "config": "seed-sweep",
+  "seed": 139,
+  "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N Get @H beat N: got H want H",
+  "fixed": true,
+  "note": "F2 (multi-beat variant: +seed=139 -> job 127 Get @0xec0 beats 2 & 3 mismatched, a size-5 burst racing a later same-address Put). Same root cause and fix as rr0003 (disjoint read/write address halves). See README.md F2.",
+  "fixed_by": "swarm/2026-12-18-rr-f1f2 (TB stimulus fix, no DUT change)"
  }
 ]

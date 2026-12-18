@@ -686,21 +686,40 @@ int main(int argc, char** argv) {
     std::uniform_int_distribution<int> opDist(0, 5);    // bias toward put/get over hint
     const int RANDOM_JOBS = 100;
     for (int t = 0; t < RANDOM_JOBS; t++) {
+        // Draws, in the original order (size, address, source-variety, opcode),
+        // so payloads are byte-identical to the pre-fix stream — only the source
+        // id and the address *region* are remapped below.
         int size = sizeDist(rng);
         int bytes = 1 << size;
-        uint32_t addr = (rng() & 0x0FFFu) & ~((uint32_t)bytes - 1u);
-        // Keep off the AXISlave's error-injection beats (AXI addr 0xD00 ->
-        // RRESP SLVERR, 0xD80 -> BRESP DECERR, used by Tests 12/13). The bridge
-        // issues the beat-aligned address, so a sub-beat access anywhere in
-        // those beats (e.g. 0xD84) is correctly denied but checked here as a
-        // normal access. ^0x100 keeps alignment and draws no RNG, so the rest
-        // of the stream is unchanged; seeds such as +seed=1 / +seed=42 hit them.
+        uint32_t addrDraw = rng() & 0x0FFFu;
+        int srcDraw = rng() & 0x7;
+        int op = opDist(rng);
+        int family = (op <= 2) ? 0 : (op <= 4) ? 1 : 2;   // 0=write, 1=read, 2=hint
+
+        // F1 fix (test/random/README.md): partition the source id by engine
+        // family — writes 0-3, reads 4-7, hints 8-11 — so one id is never shared
+        // by two different engines at once. TileLink requires a source id to
+        // uniquely identify an *outstanding* transaction; the old formula could
+        // leave a Put and a Get on the same id, whose D responses race across the
+        // bridge's independent AXI B/R channels and mis-paired the per-source
+        // scoreboard. Within a family the 1-deep engine serialises reuse, so
+        // per-source responses stay in enqueue order.
+        int src = (family << 2) | (((unsigned)t + srcDraw) & 0x3);
+
+        // F2 fix (test/random/README.md): reads/hints and writes use disjoint
+        // address halves (reads 0x000-0x7FF, writes 0x800-0xFFF) so a Get and a
+        // Put are never concurrently outstanding to the same address. TileLink
+        // orders independent transactions no more than it orders responses, so a
+        // later Put could otherwise race ahead of a concurrent Get on the same
+        // address (independent AXI R/W channels) and the enqueue-order reference
+        // model would mis-predict the read. Gets then read data written only by
+        // the (drained) directed phase or left at 0 — always deterministic.
+        uint32_t addr = ((family == 0) ? 0x800u : 0x000u) | (addrDraw & 0x7FFu);
+        addr &= ~((uint32_t)bytes - 1u);                  // size-align
+        // Keep writes off the AXI error-injection beats (0xD00 -> RRESP SLVERR,
+        // 0xD80 -> BRESP DECERR, used by Tests 12/13); ^0x100 keeps alignment.
         const uint32_t beatAddr = addr & ~(uint32_t)BEAT_BYTES_M;
         if (beatAddr == 0xD00u || beatAddr == 0xD80u) addr ^= 0x100u;
-        // Rotate source IDs so adjacent jobs typically have different
-        // sources — encourages the bridge's engines to overlap.
-        int src = ((t * 7) + (rng() & 0x7)) & 0xF;
-        int op = opDist(rng);
         if (op <= 1) {                       // ~2/6 → PutFull
             int beats = computeBeats(size);
             std::vector<uint64_t> data(beats);
@@ -726,6 +745,13 @@ int main(int argc, char** argv) {
             enqueue(mkHint(addr, size, src));
         }
     }
+
+    // Drain the random sweep before the atomic-stress section (F1 fix): the
+    // atomic section deliberately reuses a source across its Put+Atomic pairs,
+    // which would otherwise collide with the sweep's family-partitioned ids at
+    // the boundary. Isolating the two keeps every source id unique among the
+    // transactions outstanding at any instant.
+    wait_all();
 
     // Atomic concurrency stress.  Each atomic targets a unique 8-byte slot
     // in 0x4000-0x40F8 (disjoint from the random sweep's 0x000-0xFFF range),

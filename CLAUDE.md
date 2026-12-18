@@ -13,9 +13,11 @@ is protected, so flip it by hand). `test/random/rr.py` sweeps `tb_main.cpp`'s `+
 `make rr-build`, `make rr N=<jobs> JOBS=<parallel> [SEED=<base>]`, `make rr-triage RUN=<dir>`, `make rr-replay`
 (reruns `test/random/corpus.json`; gates on entries with `"fixed": true`; part of `make ci`). `make stress` =
 `rr-replay`. `runs/` is git-ignored; `rr.py`, `corpus.json`, `README.md` are tracked. Swarm B (`make swarm-rr`)
-drives the runner→triage→debugger→test-author loop. **Open finding F1** (corpus `rr0001-3`, seeds 5/20/23): a
-seed sweep mis-pairs two transactions left outstanding on one source id — likely illegal stimulus, not a DUT bug;
-left for the owner (default-stimulus change). See `test/random/README.md`.
+drives the runner→triage→debugger→test-author loop. Findings **F1** (source-id response mis-pairing) and **F2**
+(concurrent same-address read/write hazard) were both fixed in `tb_main.cpp` as stimulus bugs (no DUT change):
+the sweep partitions source ids by engine family and uses disjoint read/write address halves, so no two concurrent
+transactions share a source id or alias an address. All seeds 1-500 PASS; corpus `rr0001-4` gate it. See
+`test/random/README.md`.
 
 <!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## Agent swarms, run targets and tokens (swarm-kit)
