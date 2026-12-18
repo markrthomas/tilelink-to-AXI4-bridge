@@ -140,7 +140,7 @@ CHI_VERILATOR_FLAGS := \
     -Mdir $(CHI_BUILD) \
     -CFLAGS "-std=c++17 -O2"
 
-.PHONY: help all elab elab-widths build sim run syn dft lp ppa gls pkg lint lint-decoder lint-widths lint-ulite lint-uc lint-chi \
+.PHONY: help all elab elab-widths build sim run syn dft lp ppa gls freeze-check pkg lint lint-decoder lint-widths lint-ulite lint-uc lint-chi \
         check \
         build-ulite sim-ulite cocotb-ulite formal-ulite regress regress-ulite \
         build-uc sim-uc cocotb-uc formal-uc regress-uc \
@@ -356,6 +356,13 @@ gls:
 	@command -v yosys >/dev/null 2>&1     || { echo "[GLS] yosys not on PATH; skipping"; exit 0; }
 	@command -v verilator >/dev/null 2>&1 || { echo "[GLS] verilator not on PATH; skipping"; exit 0; }
 	@bash $(CURDIR)/syn/gls/gls.sh
+
+# freeze-check: T0 reproducibility / toolchain-pin gate. Asserts the live Chisel / Scala /
+#      sbt / firtool versions match doc/freeze.lock and that two `make elab` runs emit
+#      byte-identical SV. Prints the freeze digest (not gated until the owner locks it at
+#      T0 freeze). See syn/freeze/freeze_check.sh and doc/design_contract.md.
+freeze-check:
+	@bash $(CURDIR)/syn/freeze/freeze_check.sh
 
 # pkg: T7 packaging gate (OSS). Elaborates Chisel -> SV if needed, then validates the
 #      IP-XACT (IEEE 1685-2014) components: well-formed + structural + a hard IP-XACT<->SV
