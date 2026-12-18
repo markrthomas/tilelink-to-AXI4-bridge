@@ -132,6 +132,26 @@ TL-C masters but is never used because the bridge issues no probes.
 | `io_tl_e_valid` / `_ready` | 1 / 1 | in/out | E handshake — bridge `ready` is high only while the Acquire engine is in its `sAcqAck` waiting state |
 | `io_tl_e_bits_sink` | 1 | in | Must echo the sink the bridge sent on D (0 for single slot) |
 
+### Diagnostic status (bridge → observer) — `io_diag_*`
+
+A denied `ReleaseData` writeback (AXI `BRESP` = SLVERR/DECERR) cannot be
+signalled on the `ReleaseAck` — a `ReleaseAck` has no legal `denied`
+encoding, because a voluntary writeback must be accepted.  Rather than
+drop that error silently, the bridge records it in a sticky, reset-only
+status register:
+
+| Signal | Width | Dir (slave) | Meaning |
+|---|---|---|---|
+| `io_diag_wbErr` | 1 | out | Sticky: ≥1 `ReleaseData` writeback was denied by AXI |
+| `io_diag_wbErrCount` | 8 | out | Count of denied writebacks, saturating at 255 |
+| `io_diag_firstSource` | 4 | out | TL source id of the **first** denied writeback |
+| `io_diag_firstAddr` | 32 | out | Address of the first denied writeback |
+| `io_diag_firstSize` | 6 | out | TL size of the first denied writeback |
+| `io_diag_firstResp` | 2 | out | AXI `BRESP` of the first (0b10 SLVERR, 0b11 DECERR) |
+
+Cleared only by module reset.  Proven by formal properties D-UC-1..3 and
+cover goals C-UC-6/7 (see *Verification overview*).
+
 ## AXI4 interface
 
 Identical to the TL-UH bridge — same `AxiMasterIO` bundle, same
@@ -209,6 +229,11 @@ first C beat without asserting `c.ready`, then drives AW.  Once AW
 fires, the engine enters `sRelData` and accepts C beats in lock-step
 with AXI W beats.
 
+If the writeback's AXI `B` response is an error, it is **not** reported
+on the `ReleaseAck` (which has no legal `denied` encoding — a voluntary
+writeback must be accepted); the bridge records it in the sticky
+`io_diag` status register instead (see *Diagnostic status*).
+
 ### B-channel — tied off
 
 `io.tl.b.valid := false`, all `io.tl.b.bits_*` zero.  Probes are never
@@ -251,7 +276,7 @@ demuxes R by id and only one is driving D at any cycle.
 | Lint | `make lint-uc` | Verilator `--lint-only -Wall`, 0 warnings |
 | C++ TB | `make sim-uc` | 11 directed jobs — AcquireBlock(NtoT/NtoB) full cache line, AcquirePerm(NtoT), Release(TtoN), ReleaseData(TtoN), TL-UH Put+Get+Hint carry-over, AXI read-error injection on AcquireBlock |
 | cocotb | `make cocotb-uc` | 6 directed tests on Icarus — covers each new D opcode plus the carry-over path |
-| Formal | `make formal-uc` | SymbiYosys BMC depth 30 + 5 cover witnesses — F-UC-1 (B tied off), F-UC-2 (GrantData source/param), F-UC-3 (Grant source/param), F-UC-4 (ReleaseAck source/size), F-UC-5 (AcquireBlock AR alignment + no lock), bonus (no corrupt/denied on ReleaseAck/Grant) |
+| Formal | `make formal-uc` | SymbiYosys BMC depth 30 + 7 cover witnesses — F-UC-1 (B tied off), F-UC-2 (GrantData source/param), F-UC-3 (Grant source/param), F-UC-4 (ReleaseAck source/size), F-UC-5 (AcquireBlock AR alignment + no lock), bonus (no corrupt/denied on ReleaseAck/Grant), D-UC-1..3 (sticky writeback-error `io_diag` status: flag⇔count, first BRESP is an error, sticky+monotonic) |
 
 The C++ TB models the bridge slave on the AXI side as the same
 behavioral memory used by the TL-UH TB — same `0xD00` (RRESP=SLVERR) and

@@ -342,6 +342,28 @@
         </ipxact:wire></ipxact:port>
       <ipxact:port><ipxact:name>io_axi_r_bits_last</ipxact:name>
         <ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_wbErr</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_wbErrCount</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction>
+          <ipxact:vectors><ipxact:vector><ipxact:left>7</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors>
+        </ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_firstSource</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction>
+          <ipxact:vectors><ipxact:vector><ipxact:left>3</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors>
+        </ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_firstAddr</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction>
+          <ipxact:vectors><ipxact:vector><ipxact:left>31</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors>
+        </ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_firstSize</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction>
+          <ipxact:vectors><ipxact:vector><ipxact:left>5</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors>
+        </ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>io_diag_firstResp</ipxact:name>
+        <ipxact:wire><ipxact:direction>out</ipxact:direction>
+          <ipxact:vectors><ipxact:vector><ipxact:left>1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors>
+        </ipxact:wire></ipxact:port>
     </ipxact:ports>
   </ipxact:model>
 

@@ -6,7 +6,8 @@
 #
 # Tasks:
 #   bmc   — safety: F-UC-1..5 + no-corrupt/denied on ReleaseAck
-#   cover — reachability: C-UC-1..5
+#                   + D-UC-1..3 (sticky writeback-error io_diag status)
+#   cover — reachability: C-UC-1..5 + C-UC-6/7 (writeback error recorded)
 
 [tasks]
 bmc
