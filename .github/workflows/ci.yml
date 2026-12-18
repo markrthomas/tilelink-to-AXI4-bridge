@@ -19,8 +19,8 @@ jobs:
   regress:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: temurin
@@ -39,8 +39,8 @@ jobs:
     needs: regress
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: temurin
@@ -53,7 +53,7 @@ jobs:
       - name: Verilator coverage (make coverage)
         run: make coverage
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: coverage-info
           path: coverage.info
@@ -63,8 +63,8 @@ jobs:
     needs: regress
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: temurin
@@ -83,8 +83,8 @@ jobs:
     needs: regress
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: temurin
@@ -108,8 +108,8 @@ jobs:
     needs: regress
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: temurin
@@ -141,8 +141,8 @@ jobs:
   synth:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -168,7 +168,7 @@ jobs:
           command -v xmllint >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libxml2-utils; }
           make pkg
       - name: Restore the IEEE 1685-2014 schema mirror (fixed standard)
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .cache/ipxact-1685-2014
           key: ipxact-1685-2014-xsd-v3-${{ hashFiles('pkg/ip-xact/schema/ieee-1685-2014.sha256') }}
@@ -176,7 +176,7 @@ jobs:
         run: make pkg-xsd XSD_HOST_OPTIONAL=1
       - name: Save the schema mirror (only once it is complete)
         if: always() && hashFiles('.cache/ipxact-1685-2014/.complete') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .cache/ipxact-1685-2014
           key: ipxact-1685-2014-xsd-v3-${{ hashFiles('pkg/ip-xact/schema/ieee-1685-2014.sha256') }}
@@ -186,25 +186,25 @@ jobs:
           make release-check
           mkdir -p dist && cp /tmp/rel-a/* dist/
       - name: Upload release bundle (CI dry-run build, version 0.0.0-ci)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-bundle-dryrun
           path: dist/
           if-no-files-found: error
       - name: Upload DFT scan-readiness reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: dft-reports
           path: syn/dft/reports/
           if-no-files-found: ignore
       - name: Upload T6 PPA reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: t6-ppa-reports
           path: syn/ppa/reports/
           if-no-files-found: ignore
       - name: Upload T6 gate-level sim reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: t6-gls-reports
           path: syn/gls/reports/
