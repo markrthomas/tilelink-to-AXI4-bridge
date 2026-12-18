@@ -207,7 +207,6 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val relSize    = RegInit(0.U(p.sizeBits.W))
   val relAddr    = RegInit(0.U(p.addrBits.W))
   val relBeats   = RegInit(0.U((p.sizeBits + 1).W))
-  val relRespErr = RegInit(false.B)
 
   val relCanAcceptC = (relState === sRelIdle)
   val relPeekData   = (relState === sRelIdle)       // peek-don't-fire for ReleaseData
@@ -313,7 +312,6 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
     relSource := io.tl.c.bits.source
     relSize   := io.tl.c.bits.size
     relAddr   := io.tl.c.bits.address
-    relRespErr := false.B
     when(isReleaseData) {
       relBeats := cBeats
       relState := sRelAW           // peek-don't-fire: we did NOT consume C beat 0
@@ -621,7 +619,14 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
       io.tl.d.bits.size    := relSize
       io.tl.d.bits.source  := relSource
       io.tl.d.bits.sink    := 0.U
-      io.tl.d.bits.denied  := relRespErr
+      // ReleaseAck must never be denied: a Release/ReleaseData is a voluntary
+      // writeback the manager is obliged to accept (the client has nowhere
+      // else to put its dirty data), so TileLink gives ReleaseAck no legal
+      // "denied" encoding.  A failed AXI writeback (B RESP error) is therefore
+      // NOT surfaced on denied here — matching the TLCToCHI bridge (whose D
+      // denied mux omits the Release case), doc/ASSERTIONS.md, and the F-UC
+      // "no corrupt/denied on ReleaseAck" property.
+      io.tl.d.bits.denied  := false.B
       io.tl.d.bits.corrupt := false.B
       io.tl.d.bits.data    := 0.U
       when(io.tl.d.fire) { relState := sRelIdle }
@@ -676,7 +681,8 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   when(relState === sRelBresp && relBValid) {
     io.axi.b.ready := true.B
     when(io.axi.b.fire) {
-      when(io.axi.b.bits.resp(1)) { relRespErr := true.B }
+      // A writeback B RESP error is intentionally dropped: a ReleaseAck
+      // cannot carry denied (see the D-channel release case above).
       relState := sRelAck
     }
   }
