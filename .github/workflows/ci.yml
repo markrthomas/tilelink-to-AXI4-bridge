@@ -31,6 +31,8 @@ jobs:
           sudo apt-get install -y verilator
       - name: Lint + directed simulation (make regress)
         run: make regress
+      - name: Random-regression corpus replay (make rr-replay)
+        run: make rr-replay
 
   coverage:
     needs: regress
