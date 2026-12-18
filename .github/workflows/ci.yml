@@ -24,6 +24,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install verilator
         run: |
@@ -43,6 +44,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install verilator + lcov
         run: |
@@ -66,6 +68,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install icarus + cocotb
         run: |
@@ -85,6 +88,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install OSS CAD Suite (SymbiYosys + Yosys + solvers)
         uses: YosysHQ/setup-oss-cad-suite@v3
@@ -109,6 +113,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install verilator + icarus + cocotb + lcov
         run: |
@@ -141,6 +146,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
       - name: Install OSS CAD Suite (Yosys + tclsh) — matches the formal/chi jobs
         uses: YosysHQ/setup-oss-cad-suite@v3
