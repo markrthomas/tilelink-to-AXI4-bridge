@@ -195,7 +195,11 @@ help:
 	@echo "  regress-uc    lint-uc + sim-uc"
 	@echo "  regress-chi   lint-chi (Stage 1)"
 	@echo "  coverage      Verilator --coverage build + coverage.info"
-	@echo "  stress        stress / randomized simulation (n/a stub if none)"
+	@echo "  rr-build      build the TL-UH sim for random regression (= build)"
+	@echo "  rr            random seeded sweep: make rr N=50 JOBS=8 [SEED=n]"
+	@echo "  rr-triage     cluster a run's failures: make rr-triage RUN=test/random/runs/<ts>"
+	@echo "  rr-replay     rerun the permanent corpus (gates on fixed entries; in ci)"
+	@echo "  stress        rerun the random-regression corpus (alias: rr-replay)"
 	@echo "  cov-report    Coverage + HTML report via genhtml (lcov)"
 	@echo "  formal        SymbiYosys BMC + cover (verification/formal/)"
 	@echo "  cocotb        cocotb directed tests on Icarus (cocotb/)"
@@ -203,7 +207,7 @@ help:
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
 	@echo "  wave-bmc      open the BMC counter-example (if present)"
-	@echo "  ci            regress + coverage + formal + cocotb"
+	@echo "  ci            regress + coverage + formal + cocotb + rr-replay"
 	@echo "  clean         wipe every generated artifact"
 	@echo ""
 	@echo "Overrides: WAVE_VIEWER=surfer  WAVE_FILE=path/to.vcd  WAVE_GTKW=path/to.gtkw"
@@ -479,17 +483,39 @@ formal: $(SV)
 cocotb: $(SV)
 	$(MAKE) -C cocotb
 
-ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi
+ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 
 clean:
 	rm -rf $(GEN_DIR) $(BUILD_DIR) $(ULITE_BUILD) $(UC_BUILD) $(CHI_BUILD) $(COV_DIR) $(CHI_COV_DIR) sim.vcd sim_ulite.vcd sim_uc.vcd sim_chi.vcd $(COV_INFO) $(CHI_COV_INFO) coverage_html target project/target project/project
 	$(MAKE) -C verification/formal clean
 	rm -rf cocotb/sim_build cocotb/sim_build_ulite cocotb/sim_build_uc cocotb/sim_build_chi cocotb/__pycache__ cocotb/results.xml cocotb/*.vcd
+	rm -rf $(RR_DIR)/runs
 
-# Standard DV target (DV_STANDARDS.md)
+# ---- Random regression (test/random/README.md) --------------------------------
+# A seeded sweep through the existing tb_main.cpp scoreboard (183 self-checks/run
+# against the golden reference model); deterministic per +seed. Driven by Swarm B
+# (make swarm-rr). The only knob today is +seed (config "seed-sweep"); the README
+# lists the stimulus backlog. rr-replay reruns the permanent corpus and gates on
+# entries marked "fixed": true (baseline anchors + fixed repros); it is in `ci`.
+RR_DIR := test/random
+.PHONY: rr-build rr rr-triage rr-replay
+rr-build: build
+
+rr: rr-build
+	python3 $(RR_DIR)/rr.py run --n $(or $(N),20) --jobs $(or $(JOBS),4) $(if $(SEED),--seed-base $(SEED))
+
+rr-triage:
+	@test -n "$(RUN)" || { echo "usage: make rr-triage RUN=$(RR_DIR)/runs/<timestamp>"; exit 2; }
+	python3 $(RR_DIR)/rr.py triage $(RUN)
+
+rr-replay: rr-build
+	python3 $(RR_DIR)/rr.py replay
+
+# Standard DV target (DV_STANDARDS.md): the random tier now exists -> rerun the
+# permanent corpus. `make rr N=.. JOBS=.. [SEED=..]` runs a fresh random batch.
 .PHONY: stress
-stress:
-	@echo "[STRESS] n/a: no stress/randomized tier in this repo yet (see DV_STANDARDS.md)"
+stress: rr-replay
+	@echo "[STRESS] random-regression corpus replayed; ad-hoc batch: make rr N=50 JOBS=8"
 
 # shared swarm/infra targets (markrthomas/dv-swarm-kit)
 include swarm.mk

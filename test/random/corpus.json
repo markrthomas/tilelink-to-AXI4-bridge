@@ -1,0 +1,82 @@
+[
+ {
+  "id": "base0001",
+  "kind": "baseline-anchor",
+  "config": "seed-sweep",
+  "seed": 1,
+  "signature": "",
+  "fixed": true,
+  "note": "Known-good seed pinned as a regression anchor (not a bug repro). 183/183 scoreboard checks PASS. rr-replay gates on these: if a change makes seed=1 FAIL, replay goes red.",
+  "fixed_by": "swarm/2026-12-18-rr-bootstrap (baseline)"
+ },
+ {
+  "id": "base0002",
+  "kind": "baseline-anchor",
+  "config": "seed-sweep",
+  "seed": 42,
+  "signature": "",
+  "fixed": true,
+  "note": "Known-good regression anchor (183/183 PASS).",
+  "fixed_by": "swarm/2026-12-18-rr-bootstrap (baseline)"
+ },
+ {
+  "id": "base0003",
+  "kind": "baseline-anchor",
+  "config": "seed-sweep",
+  "seed": 100,
+  "signature": "",
+  "fixed": true,
+  "note": "Known-good regression anchor (183/183 PASS).",
+  "fixed_by": "swarm/2026-12-18-rr-bootstrap (baseline)"
+ },
+ {
+  "id": "base0004",
+  "kind": "baseline-anchor",
+  "config": "seed-sweep",
+  "seed": 999,
+  "signature": "",
+  "fixed": true,
+  "note": "Known-good regression anchor (183/183 PASS).",
+  "fixed_by": "swarm/2026-12-18-rr-bootstrap (baseline)"
+ },
+ {
+  "id": "base0005",
+  "kind": "baseline-anchor",
+  "config": "seed-sweep",
+  "seed": 2718281,
+  "signature": "",
+  "fixed": true,
+  "note": "Known-good regression anchor (183/183 PASS).",
+  "fixed_by": "swarm/2026-12-18-rr-bootstrap (baseline)"
+ },
+ {
+  "id": "rr0001",
+  "kind": "repro",
+  "config": "seed-sweep",
+  "seed": 5,
+  "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N (source=N): opcode got=N want=N",
+  "fixed": false,
+  "note": "OPEN — needs owner triage; do NOT auto-fix (DUT/stimulus boundary). Repro: (cd build && ./VTLUHToAXI4 +seed=5) -> 3 errors. jobs 35 & 36 are both source=7 and concurrently outstanding (a Put and a Get); they go to the bridge's independent write/read engines (AXI B vs R channels, no mutual ordering) so their D responses return out of order. The scoreboard (tb_main.cpp:~772) matches responses to jobs per-source in FIFO order, assuming strict per-source ordering, so it mis-pairs them (opcode/size/data mismatches). ROOT-CAUSE HYPOTHESIS: illegal stimulus, not a DUT bug — TileLink requires a source id to uniquely identify an *outstanding* transaction, and the random source assignment `src=((t*7)+(rng()&7))&0xF` can leave two outstanding on one id. FIX CANDIDATE (TB, owner's call per CLAUDE.md 'default stimulus'): keep source ids unique among in-flight jobs, or match responses by content instead of per-source FIFO. See README.md 'Open finding F1'.",
+  "fixed_by": ""
+ },
+ {
+  "id": "rr0002",
+  "kind": "repro",
+  "config": "seed-sweep",
+  "seed": 20,
+  "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N (source=N): size got=N want=N",
+  "fixed": false,
+  "note": "OPEN — same root cause as rr0001 (source-id reuse while outstanding; different symptom: size mismatch from a mis-paired response). Repro: (cd build && ./VTLUHToAXI4 +seed=20) -> 4 errors. See README.md 'Open finding F1'.",
+  "fixed_by": ""
+ },
+ {
+  "id": "rr0003",
+  "kind": "repro",
+  "config": "seed-sweep",
+  "seed": 23,
+  "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N Get @H beat N: got H want H",
+  "fixed": false,
+  "note": "OPEN — same root cause as rr0001 (source-id reuse while outstanding; symptom: Get data mismatch from a mis-paired response). Repro: (cd build && ./VTLUHToAXI4 +seed=23). See README.md 'Open finding F1'.",
+  "fixed_by": ""
+ }
+]

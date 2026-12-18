@@ -4,8 +4,18 @@
 The swarm itself is the shared kit described in the block below; this repo's profile is `.claude/swarm.env`
 (envs: `sim cocotb sim-chi cocotb-chi`; gate: `make check`). The DUT is **Chisel**: edit `src/main/scala/`, then
 `make elab` regenerates `generated/*.sv` (git-ignored) - never edit or mutate generated SV; mutations go in the Scala.
-The Dockerfile is new (2026-10-31) and was not built when written. No random regression yet: `RR_STATUS=bootstrap`
-(the sim already takes `+seed=`; Swarm B builds `make rr*` around it under `test/random/`).
+The Dockerfile is new (2026-10-31) and was not built when written.
+
+## Random regression (`test/random/`, `make rr*`)
+The random tier exists now (bootstrapped 2026-12-18; **set `RR_STATUS=present` in `.claude/swarm.env`** — that file
+is protected, so flip it by hand). `test/random/rr.py` sweeps `tb_main.cpp`'s `+seed` (the existing TL-UH scoreboard,
+183 self-checks/run against the golden model — no new/weaker checker), deterministic per seed. Targets:
+`make rr-build`, `make rr N=<jobs> JOBS=<parallel> [SEED=<base>]`, `make rr-triage RUN=<dir>`, `make rr-replay`
+(reruns `test/random/corpus.json`; gates on entries with `"fixed": true`; part of `make ci`). `make stress` =
+`rr-replay`. `runs/` is git-ignored; `rr.py`, `corpus.json`, `README.md` are tracked. Swarm B (`make swarm-rr`)
+drives the runner→triage→debugger→test-author loop. **Open finding F1** (corpus `rr0001-3`, seeds 5/20/23): a
+seed sweep mis-pairs two transactions left outstanding on one source id — likely illegal stimulus, not a DUT bug;
+left for the owner (default-stimulus change). See `test/random/README.md`.
 
 <!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## Agent swarms, run targets and tokens (swarm-kit)
