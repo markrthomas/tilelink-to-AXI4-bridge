@@ -125,7 +125,7 @@ jobs:
       # pass; reports under syn/**/reports go into the bundle.
       - name: Gates
         env:
-          RELEASE_GATES: "regress formal syn dft lp ppa"
+          RELEASE_GATES: "regress formal syn dft lp ppa gls"
         run: make $RELEASE_GATES
 
       - name: Restore the IEEE 1685-2014 schema mirror (fixed standard)
