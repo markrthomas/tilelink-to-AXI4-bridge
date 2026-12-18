@@ -3,8 +3,8 @@
 # Covers Stages 2–6 (read / release / snoop / uncached + atomic).
 #
 # Tasks:
-#   bmc   — safety: F-CHI-1..11
-#   cover — reachability: 19 cover goals across all four engines
+#   bmc   — safety: F-CHI-1..11 + D-CHI-1..3 (sticky release-writeback io_diag)
+#   cover — reachability: 21 cover goals across all four engines (+2 io_diag)
 
 [tasks]
 bmc

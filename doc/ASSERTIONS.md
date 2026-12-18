@@ -392,12 +392,20 @@ at [`verification/formal/tlctochi_props.sv`](../verification/formal/tlctochi_pro
 | F-CHI-9 | Uncached REQ opcode = documented map of TL-A `{opcode,param}` (Get→ReadOnce, Put→WriteUnique*, Hint→CleanShared/CleanInvalid, Arith/Logical→AtomicLoad*/Swap) | Uncached |
 | F-CHI-10 | NonCopyBackWrData fires only with a live uncached write/atomic (never Get/Hint) | Uncached |
 | F-CHI-11 | AccessAck/AccessAckData/HintAck fire only with a live uncached snapshot, carry its source, and match the op class | Uncached |
+| D-CHI-1 | `io_diag_wbErr == (io_diag_wbErrCount != 0)` — sticky release-writeback-error flag is set iff ≥1 error counted | Release / diag |
+| D-CHI-2 | When `io_diag_wbErr`, `io_diag_firstResp[1]` is set — the captured first RXRSP `respErr` is an error | Release / diag |
+| D-CHI-3 | Sticky + monotonic: `io_diag_wbErr` never self-clears and `io_diag_wbErrCount` never decreases (saturates at 255) | Release / diag |
+
+A denied release/writeback completion (CHI RXRSP `respErr`) cannot be
+reported on the `ReleaseAck`, so it is recorded in the sticky, reset-only
+`io_diag` status register (parity with TLUCToAXI4); D-CHI-1..3 prove it and
+two cover goals (release error reachable; count reaches ≥2) exercise it.
 
 **Result:** all pass at BMC depth 30 (`make formal-chi`).  Formal scopes
 TL-A to single-beat (`size ≤ beat`) so each A.fire is owned by exactly
 one engine; multi-beat Put is exercised in sim/cocotb.
 
-### 9.2 Formal cover goals (19, all reached)
+### 9.2 Formal cover goals (21, all reached)
 
 Grant, GrantData, ReleaseAck, CopyBackWrData, Evict, WriteBackFull,
 Probe issued, SnpResp, SnpRespData, probe∧release both in flight,
@@ -454,7 +462,10 @@ for unused CHI Issue-E sidebands (`qos`, `tgtID`, `srcID`, `returnNID`,
 `poison`, `dataCheck`, `tagOp`, `ccID`, `tu`) and tied-off TL fields
 (`b.data`, `b.source`, `d.sink`, `d.corrupt`).  The remaining ~14 are the
 `respErr → denied/corrupt` error branches, which the HN model never
-injects (single-master, error-free fabric assumption — see §10).  Raw
+injects in sim (single-master, error-free fabric assumption — see §10).
+The release/writeback `respErr` branch *is* exercised in formal, where
+RXRSP `respErr` is unconstrained, via the `io_diag` cover goals (D-CHI-1..3).
+Raw
 line % is structurally capped by the large unused Issue-E sideband port
 surface; behavioral coverage of the four engines is effectively complete.
 
@@ -474,9 +485,13 @@ so reviewers see the catalog's edges:
 - **TL-UL randomized sweep.**  The TL-UL → AXI4-Lite C++ TB has 24
   directed jobs only; a randomized op-mix sweep would mirror the TL-UH
   bridge's 100-job random workload.
-- **TL-C → CHI error injection.**  The CHI HN model returns no `respErr`,
-  so the bridge's `denied`/`corrupt` propagation (Get/Atomic read-return)
-  is wired but unexercised — the ~14 behavioral lines uncovered in §9.7.
+- **TL-C → CHI error injection.**  The CHI HN model returns no `respErr`
+  in sim, so the bridge's `denied`/`corrupt` propagation (Get/Atomic
+  read-return) is wired but unexercised there — the ~14 behavioral lines
+  uncovered in §9.7.  The release/writeback error path *is* exercised in
+  formal (RXRSP `respErr` unconstrained): a denied writeback cannot be
+  reported on the `ReleaseAck`, so it is recorded in the sticky `io_diag`
+  status register, proven by D-CHI-1..3.
 - **TL-C → CHI probe↔release collapse.**  The bridge does not collapse a
   Probe racing a same-line Release (engines complete independently;
   F-CHI-8 proves no cross-engine corruption).  True collapse plus the CHI
