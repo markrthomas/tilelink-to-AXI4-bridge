@@ -39,13 +39,12 @@ instead of the RTL and reuse the existing C++ harness. `syn/gls/gls.sh` does thi
    run uses, now proving the gate netlist. The TBs touch only `clock`/`reset`/`io_*`
    (no internal-signal peeks), so flattening does not break them.
 
-**Validated 2026-12-17**: all three tops pass (see the status table). A negative control
-(stuck-at-0 on `io_tl_d_valid` in the netlist) makes the scoreboard FAIL (37 errors), so the
-gates are genuinely in the loop. The CI wiring (a `make gls` step + report upload in the T6
-sign-off job of `.github/workflows/ci.yml`, and `gls` added to `RELEASE_GATES` in
-`release.yml`) is prepared but **not yet pushed** — the automation token lacks GitHub's
-`workflow` scope; apply that two-file patch with a `workflow`-scoped push. Netlists and
-reports are regenerated artifacts (git-ignored), like the PPA reports.
+**Validated 2026-12-17** (local and in CI, #28): all three tops pass (see the status table).
+A negative control (stuck-at-0 on `io_tl_d_valid` in the netlist) makes the scoreboard FAIL
+(37 errors), so the gates are genuinely in the loop. Wired into CI — a `make gls` step +
+`t6-gls-reports` upload in the T6 sign-off job of `.github/workflows/ci.yml`, and `gls` added
+to `RELEASE_GATES` in `release.yml`; the CI run passes it under the pinned Verilator (5.047).
+Netlists and reports are regenerated artifacts (git-ignored), like the PPA reports.
 
 ## What is deferred — `needs-pdk`
 
