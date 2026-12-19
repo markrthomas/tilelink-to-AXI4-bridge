@@ -203,6 +203,7 @@ help:
 	@echo "  cov-report    Coverage + HTML report via genhtml (lcov)"
 	@echo "  formal        SymbiYosys BMC + cover (verification/formal/)"
 	@echo "  cocotb        pyuvm directed tests on Icarus (cocotb/; alias: pyuvm, test)"
+	@echo "  uvm           same pyuvm tests on the Verilator backend (uvm tier; WAVE=1 for VCD)"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -484,15 +485,20 @@ cocotb: $(SV)
 	$(MAKE) -C cocotb
 
 # DV_STANDARDS cross-repo aliases for the functional (pyuvm/cocotb) tier.
-.PHONY: pyuvm test
+.PHONY: pyuvm test uvm
 pyuvm test: cocotb
+
+# uvm — DV_STANDARDS 'uvm' tier: the same pyuvm TB on the Verilator backend
+# (faster, the base for seeded random UVM runs).  `make uvm WAVE=1` dumps a VCD.
+uvm: $(SV)
+	$(MAKE) -C cocotb SIM=verilator
 
 ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 
 clean:
 	rm -rf $(GEN_DIR) $(BUILD_DIR) $(ULITE_BUILD) $(UC_BUILD) $(CHI_BUILD) $(COV_DIR) $(CHI_COV_DIR) sim.vcd sim_ulite.vcd sim_uc.vcd sim_chi.vcd $(COV_INFO) $(CHI_COV_INFO) coverage_html target project/target project/project
 	$(MAKE) -C verification/formal clean
-	rm -rf cocotb/sim_build cocotb/sim_build_ulite cocotb/sim_build_uc cocotb/sim_build_chi cocotb/__pycache__ cocotb/tb/__pycache__ cocotb/results.xml cocotb/*.vcd
+	rm -rf cocotb/sim_build cocotb/sim_build_ulite cocotb/sim_build_uc cocotb/sim_build_chi cocotb/sim_build_verilator cocotb/__pycache__ cocotb/tb/__pycache__ cocotb/results.xml cocotb/*.vcd
 	rm -rf $(RR_DIR)/runs
 
 # ---- Random regression (test/random/README.md) --------------------------------

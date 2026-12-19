@@ -54,4 +54,14 @@ SIM_CMD_PREFIX := env -u VIRTUAL_ENV -u PYTHONHOME
 export PYGPI_PYTHON_BIN := $(shell cocotb-config --python-bin)
 export PYTHONPATH := $(PWD):$(PYTHONPATH)
 
+# Verilator backend (the `uvm` tier runs the same pyuvm TB under Verilator).
+# Keep its build dir separate from the Icarus one.  Waves are opt-in via
+# WAVE=1 (off by default — random/swarm runs don't want per-run VCDs).
+ifeq ($(SIM),verilator)
+SIM_BUILD ?= sim_build_verilator
+ifeq ($(WAVE),1)
+EXTRA_ARGS += --trace --trace-structs
+endif
+endif
+
 include $(shell cocotb-config --makefiles)/Makefile.sim
