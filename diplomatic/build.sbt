@@ -4,14 +4,14 @@
 // ROCKETCHIP_SHA) builds only against Chisel 6.7.0 / Scala 2.13.12 and is not
 // published to Maven, while the bridges themselves are Chisel 7.7.0 (../build.sbt).
 // So this build compiles rocket-chip + cde + diplomacy + hardfloat from the pinned
-// source checkout in ../third_party/rocket-chip (`make rocketchip-src`), the way
+// source checkout in third_party/rocket-chip (`make rocketchip-src`), the way
 // Chipyard does, and wraps the bridge's *generated SystemVerilog* as a BlackBox -
 // the exact artifact every other DV env verifies, not a Chisel-6 re-elaboration.
 // The root build (make elab) never loads this file.
 
 val scala213  = "2.13.12"
 val chisel6   = "6.7.0"
-val rcDir     = file("../third_party/rocket-chip")
+val rcDir     = file("third_party/rocket-chip")   // must be inside this build root (sbt)
 
 ThisBuild / scalaVersion := scala213
 ThisBuild / organization := "com.markt"

@@ -93,7 +93,7 @@ sim/synth_*.log
 /metrics/__pycache__/
 
 # rocket-chip Diplomacy wrapper: pinned rocket-chip checkout (make rocketchip-src) + sim outputs
-third_party/
+diplomatic/third_party/
 build_dip/
 diplomatic/target/
 diplomatic/project/target/

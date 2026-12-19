@@ -602,7 +602,7 @@ include metrics/metrics.mk
 # TLRAMModel + TLMonitors (SV assertions).  Details: diplomatic/README.md.
 # -----------------------------------------------------------------------------
 ROCKETCHIP_SHA   := 052ab7b5bfc43d21022399bdb3561874286a3eaa
-ROCKETCHIP_DIR   := third_party/rocket-chip
+ROCKETCHIP_DIR   := diplomatic/third_party/rocket-chip
 DIP_GEN          := $(GEN_DIR)/diplomatic
 DIP_SV           := $(DIP_GEN)/TLUHToAXI4FuzzRAM.sv
 DIP_TXNS         ?= 5000

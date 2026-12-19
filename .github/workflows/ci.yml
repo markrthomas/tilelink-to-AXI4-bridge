@@ -90,7 +90,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            third_party/rocket-chip
+            diplomatic/third_party/rocket-chip
             diplomatic/target
             diplomatic/project/target
           key: dip-${{ hashFiles('Makefile', 'diplomatic/build.sbt') }}-${{ hashFiles('diplomatic/src/**', 'src/main/scala/tlbridge/Bundles.scala') }}
@@ -103,7 +103,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            third_party/rocket-chip
+            diplomatic/third_party/rocket-chip
             diplomatic/target
             diplomatic/project/target
           key: ${{ steps.dipcache.outputs.cache-primary-key }}
