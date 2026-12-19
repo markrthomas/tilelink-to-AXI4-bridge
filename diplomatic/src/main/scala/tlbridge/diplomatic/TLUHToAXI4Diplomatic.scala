@@ -39,7 +39,8 @@ class TLUHToAXI4BlackBox(val bp: BridgeParams) extends BlackBox {
   *     limited by what the AXI4 slaves below accept;
   *   - denied responses (AXI SLVERR/DECERR -> TL denied), no FIFO guarantee;
   *   - AXI ID = TL source (TLUHToAXI4.scala arR.id/awW.id := source), one
-  *     transaction in flight per ID.
+  *     or two reads in flight per ID (a Get burst still streaming + an atomic that
+  *     reused its source - TileLink frees a source at the first D beat).
   */
 case class TLUHToAXI4Node(bp: BridgeParams)(implicit valName: ValName)
     extends MixedAdapterNode(TLImp, AXI4Imp)(
@@ -47,7 +48,7 @@ case class TLUHToAXI4Node(bp: BridgeParams)(implicit valName: ValName)
     AXI4MasterPortParameters(masters = Seq(AXI4MasterParameters(
       name      = "TLUHToAXI4",
       id        = IdRange(0, cp.endSourceId),
-      maxFlight = Some(1))))
+      maxFlight = Some(2))))   // per id: a Get burst + an atomic reusing its source (TL frees at the first D beat)
   },
   uFn = { mp =>
     val maxXfer = 1 << bp.sizeBits
