@@ -42,7 +42,8 @@ make uvm-sv-rand SEED=1 N=200   # build (cached) + 200 seeded-random txns
 ```
 
 **Acceptance:**
-1. `uvm-sv` prints `UVM PASS: 13 transactions checked` and no `UVM_ERROR`.
+1. `uvm-sv` prints `UVM PASS: 22 transactions checked` and no `UVM_ERROR`
+   (the 9 directed scenarios issue 22 TL transactions).
 2. `uvm-sv-rand` passes for several seeds; the same seed reruns identically
    (determinism), different seeds differ.
 3. **Teeth** (mutation parity, per the repo doctrine): with the generated SV

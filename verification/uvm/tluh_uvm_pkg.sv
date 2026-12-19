@@ -564,7 +564,13 @@ package tluh_uvm_pkg;
     endfunction
 
     task body();
-      void'($urandom(seed));                        // deterministic per seed
+      // Deterministic per seed: reseed THIS thread's RNG, which every
+      // $urandom / $urandom_range below (and any later randomize()) draws
+      // from.  NB: void'($urandom(seed)) does not do this on Verilator - it
+      // returned a value and left the thread RNG alone, so every +seed ran
+      // the identical stimulus (caught by `make uvm-sv-det`, CI run
+      // 50513554945: seeds 1 and 2 both gave UVM SIG 06e396e710737b8b).
+      process::self().srandom(seed);
       `uvm_info("RAND", $sformatf("tluh_rand_seq: seed=%0d ntrans=%0d", seed, ntrans), UVM_LOW)
       for (int t = 0; t < ntrans; t++) begin
         int op  = $urandom_range(0, 5);             // 0..5 -> op family
