@@ -513,7 +513,12 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val wBValid   = io.axi.b.valid && (io.axi.b.bits.id === wSource.pad(p.idBits))
   val rRValid   = io.axi.r.valid && (io.axi.r.bits.id === rSource.pad(p.idBits))
   val acqRValid = io.axi.r.valid && (io.axi.r.bits.id === acqSource.pad(p.idBits))
-  val aRValid   = io.axi.r.valid && (io.axi.r.bits.id === aSource.pad(p.idBits))
+  val aRValid   = io.axi.r.valid && (io.axi.r.bits.id === aSource.pad(p.idBits)) &&
+                  // TileLink frees a source at the FIRST D beat (rocket-chip TLFuzzer/TLMonitor),
+                  // so an atomic may reuse the source of a Get whose burst is still streaming:
+                  // both ARs carry the same AXI id. AXI returns same-id reads in order, so while
+                  // the read engine still expects beats for this id they are the read engine's.
+                  !(rState === sRResp && rSource === aSource)
   val aBValid   = io.axi.b.valid && (io.axi.b.bits.id === aSource.pad(p.idBits))
   val relBValid = io.axi.b.valid && (io.axi.b.bits.id === relSource.pad(p.idBits))
 
