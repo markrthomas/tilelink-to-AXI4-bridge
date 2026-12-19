@@ -37,7 +37,7 @@ class SeededNoise(seed: Int) {
   private var n = 0
   def apply(wide: Int, increment: Bool, absValues: Int): UInt = {
     n += 1
-    val width = 32
+    val width = math.max(wide, 32)   // data fields ask for 64 bits
     val s     = (BigInt(seed) * 2654435761L + BigInt(n) * 40503L) % ((BigInt(1) << width) - 1) + 1  // never 0
     LFSR(width, increment, Some(s))(wide - 1, 0)
   }
