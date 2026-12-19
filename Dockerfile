@@ -9,8 +9,8 @@
 #
 # Stages: tools = toolchain only (CI-style, devcontainer target); full (last) = tools + this repo + the
 # dv-swarm-kit entrypoint (Railway batch, swarm workflow).  `docker run <img>` runs `make check`.
-# NOT YET BUILT: written without a Docker daemon - build it once (`docker build --target tools .`) before relying
-# on Codespaces / Railway.
+# Built + smoke-tested by .github/workflows/tools-image.yml (first built 2026-12-19); from main it publishes the
+# `tools` stage as ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main for docker/Dockerfile.railway.
 # -----------------------------------------------------------------------------
 # -----------------------------------------------------------------------------
 # uvm-builder: a UVM-capable Verilator, from source.  apt's Verilator (5.020) can't

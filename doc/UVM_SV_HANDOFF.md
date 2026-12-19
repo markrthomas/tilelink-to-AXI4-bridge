@@ -153,9 +153,14 @@ Notes / decisions for whoever lands this:
 >   `tools-image` workflow publishes `dv-tools:tools-main` from `main`. Before this,
 >   nothing published that tag, so `docker/Dockerfile.railway` had no base image.
 >   `make uvm-sv-replay` passes inside the built image.
-> - **Owner steps:** (1) after the first `tools-image` run on `main`, make the GHCR
->   `dv-tools` package public; (2) Railway swarm service start command
->   `docker/entrypoint.sh swarm --task docker/uvm-rr-swarm-task.md`.
+> - Merged (#45, #46). `tools-image` on `main` published
+>   `ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main` (and
+>   `tools-ee82b769831f`). The package is linked to this repo and is **public
+>   already**: it took the public repo's visibility, so there's no visibility step.
+> - **Remaining owner step (Railway UI):** redeploy the batch service, and add a
+>   swarm service with start command
+>   `docker/entrypoint.sh swarm --task docker/uvm-rr-swarm-task.md`
+>   (variables `CLAUDE_CODE_OAUTH_TOKEN`, `GITHUB_TOKEN`).
 
 Model it on the existing random-regression tier (`test/random/`, `make rr*`)
 and Swarm B (`make swarm-rr`, `docker/rr-swarm-task.md`) — same contract, new
