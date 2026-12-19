@@ -147,28 +147,8 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val aCanAcceptA = (aState === sAIdle)
 
   // ALU
-  val op1 = aOldData
-  val op2 = aData
-  val op1s = op1.asSInt
-  val op2s = op2.asSInt
-  val aluOut = WireDefault(0.U(p.dataBits.W))
-
-  when(aOpcode === TLOpcode.ArithmeticData) {
-    switch(aParam) {
-      is(0.U) { aluOut := Mux(op1s < op2s, op1, op2) }
-      is(1.U) { aluOut := Mux(op1s > op2s, op1, op2) }
-      is(2.U) { aluOut := Mux(op1 < op2, op1, op2) }
-      is(3.U) { aluOut := Mux(op1 > op2, op1, op2) }
-      is(4.U) { aluOut := op1 + op2 }
-    }
-  }.otherwise {
-    switch(aParam) {
-      is(0.U) { aluOut := op1 ^ op2 }
-      is(1.U) { aluOut := op1 | op2 }
-      is(2.U) { aluOut := op1 & op2 }
-      is(3.U) { aluOut := op2 }
-    }
-  }
+  // Width-correct at the operand's own size and lane (see AtomicALU.scala)
+  val aluOut = AtomicALU(p, aOpcode === TLOpcode.ArithmeticData, aParam, aSize, aAddr, aOldData, aData)
 
   // ======================================================================
   // LOCAL ERROR SLOT
