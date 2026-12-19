@@ -142,6 +142,106 @@ jobs:
       - name: Coverage (make coverage-chi)
         run: make coverage-chi
 
+  # UVM tier (doc/UVM_SV_HANDOFF.md Step A+B): pyuvm on Verilator + the
+  # SystemVerilog-UVM env (Accellera uvm-core, Verilator --binary --timing).
+  # Needs a UVM-capable Verilator 5.050 built from source and cached here, kept
+  # SEPARATE from the 5.047 pins above (5.049+ ICEs on TLCToCHI.sv under
+  # --coverage; this job never runs --coverage on the CHI RTL).  ccache makes
+  # the verilated-UVM C++ build a one-time cost per cache.  Fixed small seed set
+  # only - the broad random sweep belongs to the Railway swarm, not CI.
+  uvm:
+    needs: regress
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      VERILATOR_REF: v5.050
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_MAXSIZE: 3G
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
+      - uses: sbt/setup-sbt@v1
+      - name: Build deps (ccache + Verilator build prerequisites) + cocotb/pyuvm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache autoconf flex bison help2man libfl-dev zlib1g-dev perl
+          python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "UVM_REF=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)" >> $GITHUB_ENV
+      - name: Restore Verilator ${{ env.VERILATOR_REF }}
+        id: vcache
+        uses: actions/cache@v4
+        with:
+          path: ~/verilator-${{ env.VERILATOR_REF }}
+          key: verilator-${{ env.VERILATOR_REF }}-${{ runner.os }}-${{ runner.arch }}-ccache
+      - name: Build Verilator ${{ env.VERILATOR_REF }} from source (cache miss only)
+        if: steps.vcache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 -b "$VERILATOR_REF" https://github.com/verilator/verilator /tmp/verilator
+          cd /tmp/verilator && autoconf && ./configure --prefix="$HOME/verilator-$VERILATOR_REF"
+          make -j"$(nproc)" && make install
+      - name: Verilator on PATH
+        run: |
+          echo "$HOME/verilator-$VERILATOR_REF/bin" >> $GITHUB_PATH
+          "$HOME/verilator-$VERILATOR_REF/bin/verilator" --version
+          grep -n '^OBJCACHE' "$HOME/verilator-$VERILATOR_REF/share/verilator/include/verilated.mk" || true
+      - name: Restore uvm-core (pinned UVM_REF)
+        uses: actions/cache@v4
+        with:
+          path: verification/uvm/uvm-core
+          key: uvm-core-${{ env.UVM_REF }}
+      - name: Restore ccache (verilated UVM C++)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-uvm-${{ env.VERILATOR_REF }}-${{ github.sha }}
+          restore-keys: ccache-uvm-${{ env.VERILATOR_REF }}-
+      - name: pyuvm on Verilator (make uvm)
+        run: make uvm
+      - name: pyuvm seeded random (make uvm-rand SEED=1 N=200)
+        run: make uvm-rand SEED=1 N=200
+      - name: SV-UVM lint (make uvm-sv-lint)
+        run: make uvm-sv-lint
+      - name: SV-UVM directed smoke (make uvm-sv; first build compiles verilated UVM)
+        run: |
+          ccache -z
+          time make uvm-sv
+          ccache -s
+      - name: SV-UVM seeded random (make uvm-sv-rand, seeds 1 and 2, N=200)
+        run: |
+          make uvm-sv-rand SEED=1 N=200
+          make uvm-sv-rand SEED=2 N=200
+      - name: SV-UVM determinism (make uvm-sv-det SEED=1 SEED2=2 N=200)
+        run: make uvm-sv-det SEED=1 SEED2=2 N=200
+      - name: SV-UVM teeth (make uvm-sv-teeth; WSTRB=0 mutant must FAIL the scoreboard)
+        run: time make uvm-sv-teeth
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### UVM tier"
+            echo '```'
+            for f in verification/uvm/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "== $f"; grep -E 'UVM (PASS|FAIL|SIG)|UVM_FATAL|teeth' "$f" | head -5
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: uvm-logs
+          path: |
+            verification/uvm/logs/
+            verification/uvm/build.log
+            verification/uvm/build_mut.log
+            cocotb/results.xml
+          if-no-files-found: warn
+
   synth:
     runs-on: ubuntu-latest
     steps:

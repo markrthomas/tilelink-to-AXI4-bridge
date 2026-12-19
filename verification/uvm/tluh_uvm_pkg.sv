@@ -338,6 +338,24 @@ package tluh_uvm_pkg;
     uvm_analysis_imp_tl #(tluh_item, tluh_scoreboard) imp;
     ref_mem ref_m;
     int n_checks = 0;
+    // Run signature: an FNV-1a fold of every checked transaction (stimulus +
+    // response).  Observability only - it checks nothing.  Same seed => same
+    // signature (determinism); different seeds => different signatures.
+    // Printed as "UVM SIG" by the test's report_phase.
+    longint unsigned run_sig = 64'hcbf29ce484222325;
+
+    function void fold(longint unsigned v);
+      run_sig = (run_sig ^ v) * 64'h00000100000001b3;
+    endfunction
+
+    function void fold_item(tluh_item it);
+      fold(it.opcode); fold(it.size); fold(it.source); fold(it.address); fold(it.param);
+      foreach (it.data[i])     fold(it.data[i]);
+      foreach (it.mask[i])     fold(it.mask[i]);
+      fold(it.rsp_opcode); fold(it.rsp_size); fold(it.rsp_source);
+      fold({it.rsp_denied, it.rsp_corrupt});
+      foreach (it.rsp_data[i]) fold(it.rsp_data[i]);
+    endfunction
 
     `uvm_component_utils(tluh_scoreboard)
     function new(string name, uvm_component parent);
@@ -348,6 +366,8 @@ package tluh_uvm_pkg;
 
     function void write_tl(tluh_item it);
       n_checks++;
+      fold_item(it);
+      `uvm_info("SB", it.convert2string(), UVM_HIGH)
       case (it.opcode)
         OP_PUT_FULL, OP_PUT_PART: begin
           if (it.rsp_opcode != D_ACCESS_ACK)
@@ -607,6 +627,7 @@ package tluh_uvm_pkg;
         $display("UVM PASS: %0d transactions checked", env.sb.n_checks);
       else
         $display("UVM FAIL: %0d errors, %0d checks", n_err, env.sb.n_checks);
+      $display("UVM SIG: %016h", env.sb.run_sig);
     endfunction
   endclass
 

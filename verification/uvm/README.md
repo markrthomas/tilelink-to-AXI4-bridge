@@ -6,7 +6,7 @@ the **same independent scoreboard** as the pyuvm TB — a byte-exact reference
 memory that re-derives every expected TL-D response — so it is not a new or
 weaker checker, just a second front end (SV-UVM) onto the proven model. This
 is the local skeleton for the random-UVM tier that CI and the Railway swarm
-sweep; see [`docs/UVM_SV_HANDOFF.md`](../../docs/UVM_SV_HANDOFF.md).
+sweep; see [`doc/UVM_SV_HANDOFF.md`](../../doc/UVM_SV_HANDOFF.md).
 
 ## Files
 | file | role |
@@ -21,7 +21,14 @@ sweep; see [`docs/UVM_SV_HANDOFF.md`](../../docs/UVM_SV_HANDOFF.md).
 make uvm-sv-lint              # Verilator elaborates UVM + DUT + TB (fast, ~8 s)
 make uvm-sv                   # directed smoke: tluh_directed_test, assert UVM PASS
 make uvm-sv-rand SEED=7 N=200 # tluh_rand_test: N seeded-random txns, same scoreboard
+make uvm-sv-det SEED=1 SEED2=2 N=200  # same seed twice -> identical "UVM SIG"; SEED2 differs
+make uvm-sv-teeth             # WSTRB=0 copy of the RTL (mut/, obj_dir_mut/) must FAIL the scoreboard
 ```
+
+Every run prints `UVM SIG: <16 hex>` after the PASS/FAIL line: an FNV-1a fold
+of every checked transaction (stimulus and response). It checks nothing; it
+makes determinism observable (same seed => same signature) and gives the
+random sweep a per-run fingerprint.
 or in this directory: `make lint | smoke | rand SEED=.. N=..`.
 
 Tests are selected with `+UVM_TESTNAME` (`tluh_directed_test` |
