@@ -562,14 +562,15 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   io.axi.b.ready := (aState === sABresp && aBValid)
   io.axi.r.ready := (aState === sARead && aRValid)
 
-  when(aState === sARead && io.axi.r.fire) {
+  // Only the atomic's own beat/response (id == aSource) - same fix as TLUHToAXI4.
+  when(aState === sARead && io.axi.r.fire && aRValid) {
     aOldData  := io.axi.r.bits.data
     aRespErr  := io.axi.r.bits.resp(1)
     aRCorrupt := io.axi.r.bits.resp(1)
     when(io.axi.r.bits.resp(1)) { aState := sAResp }
     .otherwise                  { aState := sAAW   }
   }
-  when(aState === sABresp && io.axi.b.fire) {
+  when(aState === sABresp && io.axi.b.fire && aBValid) {
     when(io.axi.b.bits.resp(1)) { aRespErr := true.B }
     aState := sAResp
   }
