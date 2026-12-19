@@ -271,6 +271,26 @@ Same bundle in both directions (tx and rx are separate Decoupled ports).
 | `retToSrc` | 1 | If 1, must return data on SnpRespData |
 | `traceTag` | 1 | |
 
+### 5.6 Diagnostic status (`io_diag_*`, bridge → observer)
+
+A release/writeback completion that the home node denies (RXRSP
+`respErr`) cannot be signalled on the `ReleaseAck` — a `ReleaseAck` has
+no legal `denied` encoding, because a voluntary writeback must be
+accepted.  Rather than drop that error silently, the bridge records it in
+a sticky, reset-only status register (parity with `TLUCToAXI4`):
+
+| Signal | Width (default) | Notes |
+|--------|-----------------|-------|
+| `io_diag_wbErr` | 1 | Sticky: ≥1 release/writeback completion was denied by CHI |
+| `io_diag_wbErrCount` | 8 | Count of denied release completions, saturating at 255 |
+| `io_diag_firstSource` | 4 | TL source id of the **first** denied release |
+| `io_diag_firstAddr` | 48 | Address of the first denied release |
+| `io_diag_firstSize` | 6 | TL size of the first denied release |
+| `io_diag_firstResp` | 2 | CHI RXRSP `respErr` of the first (bit 1 = error) |
+
+Cleared only by module reset.  Proven by formal D-CHI-1..3 + two cover
+goals (see `doc/ASSERTIONS.md` §9).
+
 ## 6. Transaction flows
 
 ### 6.1 AcquireBlock(NtoB) — Stage 2

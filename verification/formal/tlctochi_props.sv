@@ -148,6 +148,14 @@ module tlctochi_props (
     wire        io_tl_d_bits_corrupt;
     wire        io_tl_e_ready;
 
+    // Diagnostic status outputs (sticky release/writeback-error register).
+    wire        io_diag_wbErr;
+    wire [7:0]  io_diag_wbErrCount;
+    wire [3:0]  io_diag_firstSource;
+    wire [47:0] io_diag_firstAddr;
+    wire [5:0]  io_diag_firstSize;
+    wire [1:0]  io_diag_firstResp;
+
     wire        io_chi_txreq_valid;
     wire [3:0]  io_chi_txreq_bits_qos;
     wire [6:0]  io_chi_txreq_bits_tgtID;
@@ -366,7 +374,14 @@ module tlctochi_props (
         .io_chi_rxsnp_bits_ns(io_chi_rxsnp_bits_ns),
         .io_chi_rxsnp_bits_doNotGoToSD(io_chi_rxsnp_bits_doNotGoToSD),
         .io_chi_rxsnp_bits_retToSrc(io_chi_rxsnp_bits_retToSrc),
-        .io_chi_rxsnp_bits_traceTag(io_chi_rxsnp_bits_traceTag)
+        .io_chi_rxsnp_bits_traceTag(io_chi_rxsnp_bits_traceTag),
+        // Diagnostic status
+        .io_diag_wbErr(io_diag_wbErr),
+        .io_diag_wbErrCount(io_diag_wbErrCount),
+        .io_diag_firstSource(io_diag_firstSource),
+        .io_diag_firstAddr(io_diag_firstAddr),
+        .io_diag_firstSize(io_diag_firstSize),
+        .io_diag_firstResp(io_diag_firstResp)
     );
 
     // -----------------------------------------------------------------
@@ -781,5 +796,26 @@ module tlctochi_props (
     always @(*) cover (chk && txdat_fire && txdat_is_noncopyback);           // NonCopyBackWrData
     always @(*) cover (chk && d_fire && (io_tl_d_bits_opcode == 3'd1) && unc_snap_valid); // AccessAckData
     always @(*) cover (chk && d_fire && (io_tl_d_bits_opcode == 3'd2));      // HintAck
+
+    // ======================================================================
+    // DIAG — sticky release/writeback-error status.  A denied release
+    //        completion (CHI RXRSP respErr) cannot be signalled on the
+    //        ReleaseAck, so the bridge records it on io.diag; these prove it.
+    // ======================================================================
+    // D-CHI-1 — flag set iff >=1 error counted.
+    always @(*) if (chk)
+        assert (io_diag_wbErr == (io_diag_wbErrCount != 8'd0));
+    // D-CHI-2 — the captured first respErr is an error code (bit 1 high).
+    always @(*) if (chk && io_diag_wbErr)
+        assert (io_diag_firstResp[1]);
+    // D-CHI-3 — sticky + monotonic: flag never self-clears, count never
+    //           decreases (only ever increments, saturating at 255).
+    always @(posedge clock) if (chk) begin
+        if ($past(io_diag_wbErr)) assert (io_diag_wbErr);
+        assert (io_diag_wbErrCount >= $past(io_diag_wbErrCount));
+    end
+    // C-CHI — a release error is reachable/recorded, and the count passes 1.
+    always @(*) cover (chk && io_diag_wbErr);
+    always @(*) cover (chk && io_diag_wbErrCount >= 8'd2);
 
 endmodule

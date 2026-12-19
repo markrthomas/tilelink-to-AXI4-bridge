@@ -64,8 +64,20 @@ class TLCToCHI(val chip: CHIBridgeParams = CHIBridgeParams()) extends Module {
   )
 
   val io = IO(new Bundle {
-    val tl  = new TLUCSlaveIO(tlp)
-    val chi = new CHIMasterIO(chip)
+    val tl   = new TLUCSlaveIO(tlp)
+    val chi  = new CHIMasterIO(chip)
+    // Diagnostic status for a release/writeback completion that the CHI home
+    // node denies (RXRSP respErr on the Evict / WriteBack completion): a
+    // ReleaseAck cannot carry denied, so the error is recorded here instead
+    // of being dropped.  Sticky, reset-only.  Mirrors the TLUCToAXI4 io.diag.
+    val diag = Output(new Bundle {
+      val wbErr       = Bool()                  // >=1 release/writeback completion was denied by CHI
+      val wbErrCount  = UInt(8.W)               // count of denied release completions, saturating at 255
+      val firstSource = UInt(chip.sourceBits.W) // TL source id of the first denied release
+      val firstAddr   = UInt(chip.addrBits.W)   // address of the first denied release
+      val firstSize   = UInt(chip.sizeBits.W)   // TL size of the first denied release
+      val firstResp   = UInt(2.W)               // CHI RXRSP respErr of the first (bit 1 = error)
+    })
   })
 
   // =====================================================================
@@ -233,6 +245,16 @@ class TLCToCHI(val chip: CHIBridgeParams = CHIBridgeParams()) extends Module {
   val relOp      = RegInit(0.U(chip.reqOpcodeBits.W))
   val relHasData = RegInit(false.B)
   val relDBID    = RegInit(0.U(chip.dbIDBits.W))
+
+  // Sticky diagnostic status (reset-only) for a denied release/writeback
+  // completion, which cannot be reported on the ReleaseAck.  Driven onto
+  // io.diag; captured in the release rxrsp handler below.  Mirrors TLUCToAXI4.
+  val diagWbErr      = RegInit(false.B)
+  val diagWbErrCount = RegInit(0.U(8.W))
+  val diagFirstSrc   = RegInit(0.U(chip.sourceBits.W))
+  val diagFirstAddr  = RegInit(0.U(chip.addrBits.W))
+  val diagFirstSize  = RegInit(0.U(chip.sizeBits.W))
+  val diagFirstResp  = RegInit(0.U(2.W))
 
   val cIsProbeAck     = io.tl.c.bits.opcode === TLOpcode.ProbeAck
   val cIsProbeAckData = io.tl.c.bits.opcode === TLOpcode.ProbeAckData
@@ -497,12 +519,34 @@ class TLCToCHI(val chip: CHIBridgeParams = CHIBridgeParams()) extends Module {
   // ---- rxrsp fire effects for release engine ----
   when(io.chi.rxrsp.fire && relWantsRsp) {
     relDBID := io.chi.rxrsp.bits.dbID
+    // A denied release/writeback completion cannot be signalled on the
+    // ReleaseAck (no legal denied), so record it in the sticky diag status:
+    // on the first occurrence capture its context, then raise the flag and
+    // bump a saturating (0..255) count.
+    when(io.chi.rxrsp.bits.respErr(1)) {
+      when(!diagWbErr) {
+        diagFirstSrc  := relSource
+        diagFirstAddr := relAddr
+        diagFirstSize := relSize
+        diagFirstResp := io.chi.rxrsp.bits.respErr
+      }
+      diagWbErr := true.B
+      when(diagWbErrCount =/= 255.U) { diagWbErrCount := diagWbErrCount + 1.U }
+    }
     when(relHasData) {
       relState := sRelDAT
     }.otherwise {
       relState := sRelAck
     }
   }
+
+  // ---- Diagnostic status outputs (sticky, reset-only). ----
+  io.diag.wbErr       := diagWbErr
+  io.diag.wbErrCount  := diagWbErrCount
+  io.diag.firstSource := diagFirstSrc
+  io.diag.firstAddr   := diagFirstAddr
+  io.diag.firstSize   := diagFirstSize
+  io.diag.firstResp   := diagFirstResp
 
   // ---- rxrsp fire effects for uncached engine ----
   //   sUWRsp: DBIDResp (atomic) or CompDBIDResp (put) — latch dbID, then
