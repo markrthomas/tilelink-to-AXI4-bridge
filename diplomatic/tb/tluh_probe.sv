@@ -18,8 +18,18 @@ module tluh_probe (
   input logic        io_axi_w_valid,  io_axi_w_ready, io_axi_w_bits_last,
   input logic        io_axi_b_valid,  io_axi_b_ready,
   input logic        io_axi_ar_valid, io_axi_ar_ready,
-  input logic        io_axi_r_valid,  io_axi_r_ready, io_axi_r_bits_last
+  input logic        io_axi_r_valid,  io_axi_r_ready, io_axi_r_bits_last,
+  input logic [3:0]  io_axi_ar_bits_id, io_axi_r_bits_id,
+  input logic [7:0]  io_axi_ar_bits_len,
+  input logic [31:0] io_axi_ar_bits_addr,
+  // bridge internals (TLUHToAXI4.scala register names), for hang localisation
+  input logic [1:0]  rState,
+  input logic [2:0]  aState,
+  input logic [3:0]  rSource, aSource,
+  input logic        rBurstLock
 );
+  bit trace = 0;
+  initial trace = $test$plusargs("probe_trace");
   longint unsigned n_a[8], n_d, n_aw, n_w, n_b, n_ar, n_r;
   logic [15:0] pending = '0;     // TL sources with an A accepted and no D yet
   logic [2:0]  last_op; logic [5:0] last_sz; logic [3:0] last_src; logic [31:0] last_addr;
@@ -35,6 +45,16 @@ module tluh_probe (
       last_src <= io_tl_a_bits_source; last_addr <= io_tl_a_bits_address;
     end
     if (io_tl_d_valid && io_tl_d_ready) begin n_d <= n_d + 1; pending[io_tl_d_bits_source] <= 1'b0; end
+    if (trace) begin
+      if (io_tl_a_valid && io_tl_a_ready && io_tl_a_bits_opcode inside {3'd2, 3'd3, 3'd4})
+        $display("TRACE %0t A   op=%0d src=%0d size=%0d addr=0x%0h", $time, io_tl_a_bits_opcode, io_tl_a_bits_source, io_tl_a_bits_size, io_tl_a_bits_address);
+      if (io_axi_ar_valid && io_axi_ar_ready)
+        $display("TRACE %0t AR  id=%0d len=%0d addr=0x%0h  (rState=%0d rSource=%0d aState=%0d aSource=%0d)", $time, io_axi_ar_bits_id, io_axi_ar_bits_len, io_axi_ar_bits_addr, rState, rSource, aState, aSource);
+      if (io_axi_r_valid && io_axi_r_ready)
+        $display("TRACE %0t R   id=%0d last=%b  (rState=%0d rSource=%0d aState=%0d aSource=%0d lock=%b)", $time, io_axi_r_bits_id, io_axi_r_bits_last, rState, rSource, aState, aSource, rBurstLock);
+      if (io_tl_d_valid && io_tl_d_ready)
+        $display("TRACE %0t D   op=%0d src=%0d", $time, io_tl_d_bits_opcode, io_tl_d_bits_source);
+    end
     if (io_axi_aw_valid && io_axi_aw_ready) n_aw <= n_aw + 1;
     if (io_axi_w_valid  && io_axi_w_ready)  n_w  <= n_w  + 1;
     if (io_axi_b_valid  && io_axi_b_ready)  n_b  <= n_b  + 1;
@@ -49,6 +69,8 @@ module tluh_probe (
                io_tl_a_valid, io_tl_a_ready, io_tl_d_valid, io_tl_d_ready, io_axi_aw_valid, io_axi_aw_ready,
                io_axi_w_valid, io_axi_w_ready, io_axi_b_valid, io_axi_b_ready, io_axi_ar_valid, io_axi_ar_ready,
                io_axi_r_valid, io_axi_r_ready);
+      $display("PROBE %m: engines rState=%0d rSource=%0d aState=%0d aSource=%0d rBurstLock=%b | R now id=%0d last=%b",
+               rState, rSource, aState, aSource, rBurstLock, io_axi_r_bits_id, io_axi_r_bits_last);
       $display("PROBE %m: pending TL sources=%016b  A now: op=%0d size=%0d src=%0d addr=0x%0h  last A accepted: op=%0d size=%0d src=%0d addr=0x%0h",
                pending, io_tl_a_bits_opcode, io_tl_a_bits_size, io_tl_a_bits_source, io_tl_a_bits_address,
                last_op, last_sz, last_src, last_addr);
