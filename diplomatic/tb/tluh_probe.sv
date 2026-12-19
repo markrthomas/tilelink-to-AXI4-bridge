@@ -24,6 +24,7 @@ module tluh_probe (
   logic [15:0] pending = '0;     // TL sources with an A accepted and no D yet
   logic [2:0]  last_op; logic [5:0] last_sz; logic [3:0] last_src; logic [31:0] last_addr;
   bit dumped = 0;
+  initial $display("PROBE bound at %m");
   initial begin foreach (n_a[i]) n_a[i] = 0; n_d = 0; n_aw = 0; n_w = 0; n_b = 0; n_ar = 0; n_r = 0; end
 
   always @(posedge clock) if (!reset) begin

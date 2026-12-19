@@ -634,7 +634,8 @@ dip-fuzz: $(DIP_SV)
 	@mkdir -p build_dip/logs
 	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj diplomatic/tb/tb_dip_top.sv diplomatic/tb/tluh_probe.sv $(DIP_SRCS) $(SV) > build_dip/build.log 2>&1 || (tail -40 build_dip/build.log; tools/verr_context.sh build_dip/build.log; $(VERILATOR) --version; exit 1)
 	cd build_dip && ./obj/Vtb_dip_top > logs/dip_fuzz.log 2>&1; rc=$$?; grep -E 'PROBE|DIPLOMACY' logs/dip_fuzz.log; tail -4 logs/dip_fuzz.log; \
-	  grep -q "DIPLOMACY FUZZ PASS" logs/dip_fuzz.log && [ $$rc -eq 0 ] || { echo "dip-fuzz: FAIL (build_dip/logs/dip_fuzz.log)"; exit 1; }
+	  grep -q "DIPLOMACY FUZZ PASS" logs/dip_fuzz.log && [ $$rc -eq 0 ] || { echo "dip-fuzz: FAIL (build_dip/logs/dip_fuzz.log)"; \
+	    grep -n -B1 -A1 -E '^\s*TLUHToAXI4 ' $(DIP_SRCS:%=../%) | head -12; exit 1; }
 
 # Mutation proof (same WSTRB=0 copy as uvm-sv-teeth; generated/ untouched):
 # rocket-chip's TLRAMModel / TLMonitor must fire.
