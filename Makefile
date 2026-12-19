@@ -217,6 +217,7 @@ help:
 	@echo "  dip-elab      rocket-chip Diplomacy: elaborate the TLUHToAXI4 diplomatic wrapper + fuzz harness (diplomatic/)"
 	@echo "  dip-fuzz      TLFuzzer -> TLRAMModel -> TLUHToAXI4Diplomatic -> AXI4RAM on Verilator (DIP_TXNS=5000 DIP_SEED=1)"
 	@echo "  dip-teeth     dip-fuzz against the WSTRB=0 mutant copy: rocket-chip's TLRAMModel must catch it"
+	@echo "  dip-sweep     dip-fuzz over several fuzz seeds: make dip-sweep DIP_SEEDS=\"1 2 3 4 5\""
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -610,7 +611,7 @@ DIP_SEED         ?= 1
 DIP_SRCS          = $(shell find $(DIP_GEN) \( -name '*.sv' -o -name '*.v' \) 2>/dev/null | sort)
 DIP_VFLAGS       := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
                     +define+PRINTF_COND=0 --top-module tb_dip_top -j 0
-.PHONY: rocketchip-src dip-elab dip-fuzz dip-teeth
+.PHONY: rocketchip-src dip-elab dip-fuzz dip-teeth dip-sweep
 
 # pinned rocket-chip + the three submodules the build needs (cde, diplomacy,
 # hardfloat; not the chisel submodule - Chisel 6.7.0 comes from Maven)
@@ -649,3 +650,12 @@ dip-teeth: $(DIP_SV)
 	@if grep -q "DIPLOMACY FUZZ PASS" build_dip/logs/dip_teeth.log; then echo "dip-teeth: FAIL - WSTRB=0 mutant passed the rocket-chip fuzz/model"; exit 1; fi
 	@grep -qiE 'Assertion failed|TLRAMModel|\$$fatal|%Error' build_dip/logs/dip_teeth.log || { echo "dip-teeth: FAIL - mutant did not fail on an assertion:"; tail -15 build_dip/logs/dip_teeth.log; exit 1; }
 	@echo "dip-teeth: OK - WSTRB=0 mutant caught:"; grep -m3 -iE 'Assertion failed|TLRAMModel|%Error' build_dip/logs/dip_teeth.log
+
+# Each seed is a different deterministic TLFuzzer stream (re-elaborates: the seed is
+# baked into the LFSRs).  Stops at the first failing seed and says which.
+DIP_SEEDS ?= 1 2 3 4 5
+dip-sweep:
+	@for s in $(DIP_SEEDS); do \
+	  echo "=== dip-sweep seed $$s"; \
+	  rm -f $(DIP_SV); $(MAKE) --no-print-directory dip-fuzz DIP_SEED=$$s DIP_TXNS=$(DIP_TXNS) || { echo "dip-sweep: FAIL at seed $$s (repro: rm -f $(DIP_SV); make dip-fuzz DIP_SEED=$$s)"; exit 1; }; \
+	done; echo "dip-sweep: PASS seeds $(DIP_SEEDS)"

@@ -107,8 +107,8 @@ jobs:
             diplomatic/target
             diplomatic/project/target
           key: ${{ steps.dipcache.outputs.cache-primary-key }}
-      - name: Diplomacy - rocket-chip TLFuzzer/TLRAMModel vs the bridge (make dip-fuzz)
-        run: time make dip-fuzz
+      - name: Diplomacy - rocket-chip TLFuzzer/TLRAMModel vs the bridge, seeds 1-5 (make dip-sweep)
+        run: time make dip-sweep DIP_SEEDS="1 2 3 4 5"
       - name: Diplomacy - mutation teeth (make dip-teeth)
         run: make dip-teeth
       - uses: actions/upload-artifact@v6
