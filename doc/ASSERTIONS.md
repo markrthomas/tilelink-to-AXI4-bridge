@@ -135,10 +135,18 @@ warning fails the build.
 
 ---
 
-## 6. Cocotb directed tests (Icarus)
+## 6. pyuvm directed tests (Icarus)
 
-Run in `make cocotb`.  Each cocotb `@cocotb.test` is itself an assertion
-that the bridge produces the right response — failures raise `AssertionError`.
+Run in `make cocotb` (alias `make pyuvm`).  This suite is a pyuvm
+testbench (`cocotb/tb/tl_uh.py`): a TL driver, a behavioral AXI4 responder
+with a reference memory, and an **independent scoreboard** that re-derives
+every expected TL-D response (opcode / source / size / data, including the
+atomic RMW old value) from its own TL-A reference model — it is not a set
+of in-test asserts.  Each `@cocotb.test` runs one directed sequence; the
+scoreboard raises `AssertionError` on any mismatch.  Parity with the former
+hand-rolled cocotb suite was proven by mutation (an injected
+write-strobe-drop made 8 of 9 fail; `test_hint`, which has no data path,
+correctly still passed).
 
 | Test | Coverage | Location |
 |------|----------|----------|
