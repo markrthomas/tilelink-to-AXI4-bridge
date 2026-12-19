@@ -1,6 +1,7 @@
 package tlbridge.diplomatic
 
 import chisel3._
+import chisel3.util.random.LFSR
 import circt.stage.ChiselStage
 import org.chipsalliance.cde.config.Parameters
 import org.chipsalliance.diplomacy.lazymodule.{LazyModule, LazyModuleImp}
@@ -25,9 +26,27 @@ import tlbridge.BridgeParams
   *    the fuzzer only issues ops/sizes the node says the RTL supports.
   * The fuzzer is LFSR-driven, so a given txn count is one deterministic stream.
   */
-class TLUHToAXI4FuzzRAM(txns: Int, inFlight: Int)(implicit p: Parameters) extends LazyModule {
+/** Per-field seeded noise for TLFuzzer.  rocket-chip's default LFSRNoiseMaker
+  * gives every field of the same width an identically-seeded LFSR, so all 3-bit
+  * fields move in lockstep - `size` always equals the opcode selector, so
+  * LogicalData always came out 16 B (illegal for a one-beat atomic -> never
+  * issued) and ArithmeticData always 8 B.  Each call here gets its own seed,
+  * derived from `seed`, which also makes the fuzz stream sweepable (-Dseed=).
+  */
+class SeededNoise(seed: Int) {
+  private var n = 0
+  def apply(wide: Int, increment: Bool, absValues: Int): UInt = {
+    n += 1
+    val width = 32
+    val s     = (BigInt(seed) * 2654435761L + BigInt(n) * 40503L) % ((BigInt(1) << width) - 1) + 1  // never 0
+    LFSR(width, increment, Some(s))(wide - 1, 0)
+  }
+}
+
+class TLUHToAXI4FuzzRAM(txns: Int, inFlight: Int, seed: Int = 1)(implicit p: Parameters) extends LazyModule {
   val bp     = BridgeParams()
-  val fuzz   = LazyModule(new TLFuzzer(txns, inFlight = inFlight))
+  val noise  = new SeededNoise(seed)
+  val fuzz   = LazyModule(new TLFuzzer(txns, inFlight = inFlight, noiseMaker = noise.apply _))
   val model  = LazyModule(new TLRAMModel("TLUHToAXI4FuzzRAM"))
   val bridge = LazyModule(new TLUHToAXI4Diplomatic(bp))
   val ram    = LazyModule(new AXI4RAM(AddressSet(0x0, 0x3ff), beatBytes = bp.beatBytes, wcorrupt = false))
@@ -46,10 +65,12 @@ class TLUHToAXI4FuzzRAM(txns: Int, inFlight: Int)(implicit p: Parameters) extend
   * `make dip-elab`; the bridge itself stays a BlackBox -> generated/TLUHToAXI4.sv).
   *   -Dtxns=<n>      fuzzer operations      (default 5000, as rocket-chip's tests)
   *   -DinFlight=<n>  outstanding TL sources (default 16 = 2^BridgeParams.sourceBits)
+  *   -Dseed=<n>      fuzz stimulus seed     (default 1; each seed = one deterministic stream)
   */
 object DiplomaticMain extends App {
   val txns     = sys.props.getOrElse("txns", "5000").toInt
   val inFlight = sys.props.getOrElse("inFlight", "16").toInt
+  val seed     = sys.props.getOrElse("seed", "1").toInt
   val outDir   = sys.props.getOrElse("outDir", "../generated/diplomatic")   // sbt runs with cwd = diplomatic/
   // Split emit: one file per module + rocket-chip's Verilog black-box resources
   // (plusarg_reader.v).  A single-file emit appends a black-box .f list after the
@@ -57,7 +78,7 @@ object DiplomaticMain extends App {
   // output dir to firtool (firtool's flag alone, via emitSystemVerilogFile, has none).
   (new ChiselStage).execute(
     Array("--target", "systemverilog", "--split-verilog", "--target-dir", outDir),
-    Seq(chisel3.stage.ChiselGeneratorAnnotation(() => LazyModule(new TLUHToAXI4FuzzRAM(txns, inFlight)(Parameters.empty)).module)) ++
+    Seq(chisel3.stage.ChiselGeneratorAnnotation(() => LazyModule(new TLUHToAXI4FuzzRAM(txns, inFlight, seed)(Parameters.empty)).module)) ++
       Seq("-disable-all-randomization", "-strip-debug-info").map(circt.stage.FirtoolOption(_)))
-  println(s"Wrote $outDir/ (top TLUHToAXI4FuzzRAM; txns=$txns inFlight=$inFlight; bridge = BlackBox generated/TLUHToAXI4.sv)")
+  println(s"Wrote $outDir/ (top TLUHToAXI4FuzzRAM; txns=$txns inFlight=$inFlight seed=$seed; bridge = BlackBox generated/TLUHToAXI4.sv)")
 }

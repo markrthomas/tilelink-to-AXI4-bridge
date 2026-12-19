@@ -215,7 +215,7 @@ help:
 	@echo "  uvm-sv-replay rerun verification/uvm/corpus.json (gates on fixed entries + their pinned UVM SIG)"
 	@echo "  swarm-uvm-rr  Swarm B (random regression) on the SV-UVM sweep (docker/uvm-rr-swarm-task.md)"
 	@echo "  dip-elab      rocket-chip Diplomacy: elaborate the TLUHToAXI4 diplomatic wrapper + fuzz harness (diplomatic/)"
-	@echo "  dip-fuzz      TLFuzzer -> TLRAMModel -> TLUHToAXI4Diplomatic -> AXI4RAM on Verilator (DIP_TXNS=5000)"
+	@echo "  dip-fuzz      TLFuzzer -> TLRAMModel -> TLUHToAXI4Diplomatic -> AXI4RAM on Verilator (DIP_TXNS=5000 DIP_SEED=1)"
 	@echo "  dip-teeth     dip-fuzz against the WSTRB=0 mutant copy: rocket-chip's TLRAMModel must catch it"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
@@ -606,6 +606,7 @@ ROCKETCHIP_DIR   := diplomatic/third_party/rocket-chip
 DIP_GEN          := $(GEN_DIR)/diplomatic
 DIP_SV           := $(DIP_GEN)/TLUHToAXI4FuzzRAM.sv
 DIP_TXNS         ?= 5000
+DIP_SEED         ?= 1
 DIP_SRCS          = $(shell find $(DIP_GEN) \( -name '*.sv' -o -name '*.v' \) 2>/dev/null | sort)
 DIP_VFLAGS       := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
                     +define+PRINTF_COND=0 --top-module tb_dip_top -j 0
@@ -625,7 +626,7 @@ $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA):
 
 $(DIP_SV): $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA) $(SV) $(wildcard diplomatic/src/main/scala/tlbridge/diplomatic/*.scala) diplomatic/build.sbt src/main/scala/tlbridge/Bundles.scala
 	rm -rf $(DIP_GEN)
-	cd diplomatic && $(SBT) -batch -Dtxns=$(DIP_TXNS) "runMain tlbridge.diplomatic.DiplomaticMain"
+	cd diplomatic && $(SBT) -batch -Dtxns=$(DIP_TXNS) -Dseed=$(DIP_SEED) "runMain tlbridge.diplomatic.DiplomaticMain"
 	@echo "dip-elab: $$(find $(DIP_GEN) -name '*.sv' -o -name '*.v' | wc -l) SV/V files in $(DIP_GEN)"
 dip-elab: $(DIP_SV)
 
