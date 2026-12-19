@@ -21,6 +21,9 @@ Pairs with ``test/cpp/tb_main.cpp`` — same RTL, different driver.  Bridge
 ports: 64-bit data / 32-bit address / 8 bytes per beat (``BridgeParams``).
 """
 
+import os
+import random
+
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
@@ -530,6 +533,70 @@ class AtomicSwapSeq(_BaseSeq):
         await self.put_full(0x3000, 3, 1, [0x1234])
         await self.logical(0x3000, 3, 2, LOGIC_SWAP, 0x5678)
         await self.get(0x3000, 3, 3)
+
+
+# =====================================================================
+# Constrained-random sequence (the base for seeded random UVM runs)
+# =====================================================================
+class RandomSeq(_BaseSeq):
+    """N random TL transactions, checked by the same Scoreboard.
+
+    Deterministic per seed (``random.Random(seed)``).  Seed and count come
+    from the environment (``UVM_RAND_SEED`` / ``UVM_RAND_N``) so a failing
+    run replays exactly: ``make uvm-rand SEED=<s> N=<n>``.
+
+    Stimulus is kept TileLink-legal and within what the reference model
+    covers: aligned addresses in a bounded window; arithmetic atomics use
+    ADD (the modeled op); PutPartial is full-beat (size>=3) so any per-beat
+    byte mask is legal; the driver is single-outstanding so there are no
+    concurrency/alias hazards to design around.
+    """
+
+    ADDR_LO = 0x0
+    ADDR_HI = 0x4000
+
+    def _aligned_addr(self, rng, size):
+        step = 1 << size
+        return rng.randrange(self.ADDR_LO, self.ADDR_HI, step)
+
+    async def body(self):
+        seed = int(os.environ.get("UVM_RAND_SEED", "1"))
+        n    = int(os.environ.get("UVM_RAND_N", "50"))
+        rng  = random.Random(seed)
+        cocotb.log.info(f"RandomSeq: seed={seed} n={n}")
+
+        for _ in range(n):
+            op  = rng.choice([OP_GET, OP_PUT_FULL, OP_PUT_PART,
+                              OP_HINT, OP_ARITHMETIC, OP_LOGICAL])
+            src = rng.randint(0, 15)
+
+            if op == OP_ARITHMETIC:
+                size = 3
+                await self.arithmetic(self._aligned_addr(rng, size), size, src,
+                                      ARITH_ADD, rng.getrandbits(64))
+            elif op == OP_LOGICAL:
+                size  = 3
+                param = rng.choice([LOGIC_XOR, LOGIC_OR, LOGIC_AND, LOGIC_SWAP])
+                await self.logical(self._aligned_addr(rng, size), size, src,
+                                   param, rng.getrandbits(64))
+            elif op == OP_HINT:
+                size = rng.randint(0, 3)
+                await self.hint(self._aligned_addr(rng, size), size, src)
+            elif op == OP_GET:
+                size = rng.randint(0, 5)
+                await self.get(self._aligned_addr(rng, size), size, src)
+            elif op == OP_PUT_FULL:
+                size  = rng.randint(0, 5)
+                beats = beats_for_size(size)
+                data  = [rng.getrandbits(64) for _ in range(beats)]
+                await self.put_full(self._aligned_addr(rng, size), size, src, data)
+            else:  # OP_PUT_PART — full-beat only, so any 8-bit mask is legal
+                size  = rng.randint(3, 5)
+                beats = beats_for_size(size)
+                data  = [rng.getrandbits(64) for _ in range(beats)]
+                masks = [rng.getrandbits(8) for _ in range(beats)]
+                await self.put_partial(self._aligned_addr(rng, size), size, src,
+                                       data, masks)
 
 
 # =====================================================================
