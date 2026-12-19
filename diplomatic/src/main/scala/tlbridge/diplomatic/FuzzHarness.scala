@@ -54,6 +54,8 @@ object DiplomaticMain extends App {
   ChiselStage.emitSystemVerilogFile(
     LazyModule(new TLUHToAXI4FuzzRAM(txns, inFlight)(Parameters.empty)).module,
     Array("--target-dir", outDir),
-    Array("-disable-all-randomization", "-strip-debug-info"))
+    // split: one file per module + rocket-chip's Verilog black-box resources
+    // (e.g. plusarg_reader.v); a single-file emit appends a .f list that isn't SV
+    Array("-disable-all-randomization", "-strip-debug-info", "--split-verilog"))
   println(s"Wrote $outDir/TLUHToAXI4FuzzRAM.sv (txns=$txns inFlight=$inFlight; bridge = BlackBox generated/TLUHToAXI4.sv)")
 }

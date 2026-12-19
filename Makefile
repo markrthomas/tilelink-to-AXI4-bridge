@@ -606,6 +606,7 @@ ROCKETCHIP_DIR   := diplomatic/third_party/rocket-chip
 DIP_GEN          := $(GEN_DIR)/diplomatic
 DIP_SV           := $(DIP_GEN)/TLUHToAXI4FuzzRAM.sv
 DIP_TXNS         ?= 5000
+DIP_SRCS          = $(shell find $(DIP_GEN) \( -name '*.sv' -o -name '*.v' \) 2>/dev/null | sort)
 DIP_VFLAGS       := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
                     +define+PRINTF_COND=0 --top-module tb_dip_top -j 0
 .PHONY: rocketchip-src dip-elab dip-fuzz dip-teeth
@@ -623,13 +624,15 @@ $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA):
 	touch $@
 
 $(DIP_SV): $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA) $(SV) $(wildcard diplomatic/src/main/scala/tlbridge/diplomatic/*.scala) diplomatic/build.sbt src/main/scala/tlbridge/Bundles.scala
+	rm -rf $(DIP_GEN)
 	cd diplomatic && $(SBT) -batch -Dtxns=$(DIP_TXNS) "runMain tlbridge.diplomatic.DiplomaticMain"
+	@echo "dip-elab: $$(find $(DIP_GEN) -name '*.sv' -o -name '*.v' | wc -l) SV/V files in $(DIP_GEN)"
 dip-elab: $(DIP_SV)
 
 # The harness SV + the bridge SV (BlackBox body) + the clock/reset top.
 dip-fuzz: $(DIP_SV)
 	@mkdir -p build_dip/logs
-	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj diplomatic/tb/tb_dip_top.sv $(DIP_GEN)/*.sv $(SV) > build_dip/build.log 2>&1 || (tail -40 build_dip/build.log; tools/verr_context.sh build_dip/build.log; $(VERILATOR) --version; exit 1)
+	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj diplomatic/tb/tb_dip_top.sv $(DIP_SRCS) $(SV) > build_dip/build.log 2>&1 || (tail -40 build_dip/build.log; tools/verr_context.sh build_dip/build.log; $(VERILATOR) --version; exit 1)
 	cd build_dip && ./obj/Vtb_dip_top > logs/dip_fuzz.log 2>&1; rc=$$?; tail -5 logs/dip_fuzz.log; \
 	  grep -q "DIPLOMACY FUZZ PASS" logs/dip_fuzz.log && [ $$rc -eq 0 ] || { echo "dip-fuzz: FAIL (build_dip/logs/dip_fuzz.log)"; exit 1; }
 
@@ -638,7 +641,7 @@ dip-fuzz: $(DIP_SV)
 dip-teeth: $(DIP_SV)
 	$(MAKE) -C verification/uvm mut/TLUHToAXI4.sv
 	@mkdir -p build_dip/logs
-	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj_mut diplomatic/tb/tb_dip_top.sv $(DIP_GEN)/*.sv verification/uvm/mut/TLUHToAXI4.sv > build_dip/build_mut.log 2>&1 || (tail -40 build_dip/build_mut.log; tools/verr_context.sh build_dip/build_mut.log; exit 1)
+	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj_mut diplomatic/tb/tb_dip_top.sv $(DIP_SRCS) verification/uvm/mut/TLUHToAXI4.sv > build_dip/build_mut.log 2>&1 || (tail -40 build_dip/build_mut.log; tools/verr_context.sh build_dip/build_mut.log; exit 1)
 	-cd build_dip && ./obj_mut/Vtb_dip_top > logs/dip_teeth.log 2>&1
 	@if grep -q "DIPLOMACY FUZZ PASS" build_dip/logs/dip_teeth.log; then echo "dip-teeth: FAIL - WSTRB=0 mutant passed the rocket-chip fuzz/model"; exit 1; fi
 	@grep -qiE 'Assertion failed|TLRAMModel|\$$fatal|%Error' build_dip/logs/dip_teeth.log || { echo "dip-teeth: FAIL - mutant did not fail on an assertion:"; tail -15 build_dip/logs/dip_teeth.log; exit 1; }
