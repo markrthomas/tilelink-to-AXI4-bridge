@@ -51,11 +51,13 @@ object DiplomaticMain extends App {
   val txns     = sys.props.getOrElse("txns", "5000").toInt
   val inFlight = sys.props.getOrElse("inFlight", "16").toInt
   val outDir   = sys.props.getOrElse("outDir", "../generated/diplomatic")   // sbt runs with cwd = diplomatic/
-  ChiselStage.emitSystemVerilogFile(
-    LazyModule(new TLUHToAXI4FuzzRAM(txns, inFlight)(Parameters.empty)).module,
-    Array("--target-dir", outDir),
-    // split: one file per module + rocket-chip's Verilog black-box resources
-    // (e.g. plusarg_reader.v); a single-file emit appends a .f list that isn't SV
-    Array("-disable-all-randomization", "-strip-debug-info", "--split-verilog"))
-  println(s"Wrote $outDir/TLUHToAXI4FuzzRAM.sv (txns=$txns inFlight=$inFlight; bridge = BlackBox generated/TLUHToAXI4.sv)")
+  // Split emit: one file per module + rocket-chip's Verilog black-box resources
+  // (plusarg_reader.v).  A single-file emit appends a black-box .f list after the
+  // last module, which isn't SV.  ChiselStage's own --split-verilog passes the
+  // output dir to firtool (firtool's flag alone, via emitSystemVerilogFile, has none).
+  (new ChiselStage).execute(
+    Array("--target", "systemverilog", "--split-verilog", "--target-dir", outDir),
+    Seq(chisel3.stage.ChiselGeneratorAnnotation(() => LazyModule(new TLUHToAXI4FuzzRAM(txns, inFlight)(Parameters.empty)).module)) ++
+      Seq("-disable-all-randomization", "-strip-debug-info").map(circt.stage.FirtoolOption(_)))
+  println(s"Wrote $outDir/ (top TLUHToAXI4FuzzRAM; txns=$txns inFlight=$inFlight; bridge = BlackBox generated/TLUHToAXI4.sv)")
 }
