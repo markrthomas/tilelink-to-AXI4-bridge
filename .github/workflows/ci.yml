@@ -174,7 +174,7 @@ jobs:
           echo "UVM_REF=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)" >> $GITHUB_ENV
       - name: Restore Verilator ${{ env.VERILATOR_REF }}
         id: vcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/verilator-${{ env.VERILATOR_REF }}
           key: verilator-${{ env.VERILATOR_REF }}-${{ runner.os }}-${{ runner.arch }}-ccache
@@ -184,6 +184,14 @@ jobs:
           git clone --depth 1 -b "$VERILATOR_REF" https://github.com/verilator/verilator /tmp/verilator
           cd /tmp/verilator && autoconf && ./configure --prefix="$HOME/verilator-$VERILATOR_REF"
           make -j"$(nproc)" && make install
+      # Save explicitly (not via the post step) so a later failing step in this
+      # job doesn't throw away the ~7 min from-source build.
+      - name: Save Verilator ${{ env.VERILATOR_REF }}
+        if: steps.vcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/verilator-${{ env.VERILATOR_REF }}
+          key: ${{ steps.vcache.outputs.cache-primary-key }}
       - name: Verilator on PATH
         run: |
           echo "$HOME/verilator-$VERILATOR_REF/bin" >> $GITHUB_PATH
@@ -195,7 +203,8 @@ jobs:
           path: verification/uvm/uvm-core
           key: uvm-core-${{ env.UVM_REF }}
       - name: Restore ccache (verilated UVM C++)
-        uses: actions/cache@v4
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-uvm-${{ env.VERILATOR_REF }}-${{ github.sha }}
@@ -219,6 +228,12 @@ jobs:
         run: make uvm-sv-det SEED=1 SEED2=2 N=200
       - name: SV-UVM teeth (make uvm-sv-teeth; WSTRB=0 mutant must FAIL the scoreboard)
         run: time make uvm-sv-teeth
+      - name: Save ccache (also on failure)
+        if: always() && steps.ccache.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Job summary
         if: always()
         run: |

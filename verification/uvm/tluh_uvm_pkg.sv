@@ -202,8 +202,10 @@ package tluh_uvm_pkg;
     endtask
 
     task run_phase(uvm_phase phase);
-      // idle + always accept D
+      // idle, wait for reset release (as the pyuvm test resets before its
+      // sequence starts), then always accept D
       vif.a_valid  <= 1'b0;
+      do @(posedge vif.clock); while (vif.reset !== 1'b0);
       vif.d_ready  <= 1'b1;
       @(posedge vif.clock);
       forever begin
