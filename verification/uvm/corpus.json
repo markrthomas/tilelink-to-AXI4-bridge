@@ -18,9 +18,9 @@
   "seed": 42,
   "ntrans": 200,
   "signature": "",
-  "sig": "",
+  "sig": "7f33c0182cc95e97",
   "fixed": true,
-  "note": "Known-good regression anchor.",
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
   "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
  },
  {
@@ -30,9 +30,9 @@
   "seed": 100,
   "ntrans": 200,
   "signature": "",
-  "sig": "",
+  "sig": "127699e51ebb2e36",
   "fixed": true,
-  "note": "Known-good regression anchor.",
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
   "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
  },
  {
@@ -42,9 +42,9 @@
   "seed": 999,
   "ntrans": 200,
   "signature": "",
-  "sig": "",
+  "sig": "ae5338f9c07b10b5",
   "fixed": true,
-  "note": "Known-good regression anchor.",
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
   "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
  }
 ]

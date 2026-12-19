@@ -133,6 +133,30 @@ Notes / decisions for whoever lands this:
 
 ## 3. Step C — Railway random-UVM swarm (Swarm-B shape)
 
+> **Status 2026-12-19: flow landed and verified in CI (PR #46); the Railway run
+> itself waits on two owner steps (below).**
+> - Runner `verification/uvm/uvm_rr.py` (rr.py contract), `make uvm-sv-rr*`,
+>   corpus `verification/uvm/corpus.json` + `make uvm-sv-replay` (in CI's `uvm`
+>   job; gates on fixed entries **and** their pinned `UVM SIG`).
+> - Sweep seeds 1–500, N=200 (`uvm-sweep` run 50518679494): **500/500 PASS,
+>   0 clusters, 500 distinct run signatures**; rerun of seeds 1–5 → identical
+>   SIGs. The anchors' SIGs match between the CI runner and the Docker tools
+>   image, so determinism holds across hosts.
+> - Triage has teeth: the WSTRB=0 mutant swept over 20 seeds → 20/20 FAIL in 2
+>   scoreboard clusters (`SB: Atomic old H != expected H` ×11, `SB: Get beat N
+>   data H != H` ×9), each with a `make uvm-sv-rand SEED= N=` repro.
+> - The sweep found no failures, so there was no bug repro to promote. The corpus
+>   holds 4 baseline anchors (seeds 1/42/100/999) gated by replay; a real repro
+>   gets promoted via `uvm_rr.py promote` when the swarm finds one.
+> - Railway: `docker/uvm-rr-swarm-task.md`; the Dockerfile now carries Verilator
+>   5.050 + uvm-core (`uvm-builder` stage, `UVM_VERILATOR`/`UVM_HOME`), and the new
+>   `tools-image` workflow publishes `dv-tools:tools-main` from `main`. Before this,
+>   nothing published that tag, so `docker/Dockerfile.railway` had no base image.
+>   `make uvm-sv-replay` passes inside the built image.
+> - **Owner steps:** (1) after the first `tools-image` run on `main`, make the GHCR
+>   `dv-tools` package public; (2) Railway swarm service start command
+>   `docker/entrypoint.sh swarm --task docker/uvm-rr-swarm-task.md`.
+
 Model it on the existing random-regression tier (`test/random/`, `make rr*`)
 and Swarm B (`make swarm-rr`, `docker/rr-swarm-task.md`) — same contract, new
 stimulus front end. The random UVM sweep drives `make uvm-sv-rand` (and/or the

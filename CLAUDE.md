@@ -20,6 +20,15 @@ transactions share a source id or alias an address. All seeds 1-500 PASS; corpus
 `test/random/README.md`.
 
 <!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
+## UVM tier (`verification/uvm/`, `cocotb/` on Verilator)
+SV-UVM env (Accellera uvm-core on Verilator **5.050** from source - apt Verilator can't compile uvm-core; the
+formal/chi 5.047 pins stay separate). In the Docker image the UVM Verilator is `UVM_VERILATOR` (off PATH) and uvm-core
+is `UVM_HOME`; CI's `uvm` job builds/caches its own (`.github/actions/uvm-toolchain`). Targets: `uvm-sv-lint`, `uvm-sv`,
+`uvm-sv-rand SEED= N=`, `uvm-sv-det`, `uvm-sv-teeth`, and the random tier `uvm-sv-rr` / `uvm-sv-rr-triage` /
+`uvm-sv-replay` (`verification/uvm/uvm_rr.py`, rr.py's contract; corpus replay gates on the pinned `UVM SIG`). Broad
+sweeps: the `uvm-sweep` workflow (on demand / `uvm-sweep` PR label) or Railway Swarm B with
+`docker/uvm-rr-swarm-task.md` (`make swarm-uvm-rr`). Status + history: `doc/UVM_SV_HANDOFF.md`.
+
 ## Agent swarms, run targets and tokens (swarm-kit)
 
 This repo carries the shared **DV swarm kit** (`markrthomas/dv-swarm-kit`, version in `.claude/swarm-kit.version`).
