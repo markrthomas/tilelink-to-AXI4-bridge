@@ -22,6 +22,7 @@ all workflows green, no open PRs.
 | Toolchain image `ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main` | built + published from `main` by `tools-image`; linked to this repo; public (inherits the repo's visibility) | tools-image run 50520440423 |
 | Railway (batch + Swarm B on the UVM sweep) | **not set up yet**: no `metrics-data` branch exists | owner step, §4 |
 | C++ random tier (`make rr*`) | done earlier; `RR_STATUS=present` | `test/random/README.md` |
+| rocket-chip Diplomacy wrapper + TLFuzzer harness (`diplomatic/`, `make dip-*`) | in CI (`cocotb` job): seeds 1–5 PASS, mutant caught; found 3 atomic-engine bugs | #49, fixes #50 |
 
 Bugs the full SV-UVM runs found (fixed; don't reintroduce them):
 1. Reset was never released, so the directed test hung at the global timeout.
@@ -30,6 +31,12 @@ Bugs the full SV-UVM runs found (fixed; don't reintroduce them):
    `+seed` ran the same stimulus. The fix is `process::self().srandom(seed)`.
    `make uvm-sv-det` and the pinned `UVM SIG`s in
    `verification/uvm/corpus.json` now catch a regression.
+
+Atomic-engine bugs found by the Diplomacy harness (fixed in #50, also in TLUCToAXI4 by analogy):
+1. `sARead`/`sABresp` advanced on any R/B handshake, not just the atomic's own ID.
+2. An atomic reusing a still-streaming Get's source took the Get's last beat (TileLink frees a source at the
+   *first* D beat).
+3. The ALU computed over the whole beat, wrong for sub-word ADD/MIN/MAX. It's now `AtomicALU.scala`.
 
 ## 2. What the cloud session can and can't do (learned the hard way)
 
@@ -48,6 +55,10 @@ Bugs the full SV-UVM runs found (fixed; don't reintroduce them):
   - open a PR: `-X POST .../pulls -f title= -f head= -f base=main -F body=@file`
   - label: `.../issues/<n>/labels -f 'labels[]=uvm-sweep'`
   - squash-merge (owner-approved only): `-X PUT .../pulls/<n>/merge -f merge_method=squash -f sha=<head> -f commit_title='... (#n)'`
+- **CI artifacts can't be downloaded** from the session (blob storage isn't allowlisted). Make targets print
+  what you need into the job log instead (e.g. `tools/verr_context.sh`, the `dip-fuzz` probe/trace).
+- **Maven Central sometimes rate-limits the runner** (HTTP 429 in sbt resolution). Wait for the run to finish,
+  then `-X POST .../actions/runs/<id>/rerun-failed-jobs`.
 - **git:** clone with `--depth 1`; push with `git -c push.negotiate=true push`.
   A shallow clone has no merge base, so merging `main` into a stacked branch
   "conflicts" on identical lines. First check that `git diff <old-head> origin/main`
@@ -106,7 +117,10 @@ Bugs the full SV-UVM runs found (fixed; don't reintroduce them):
      pyuvm's `RandomSeq`). Reuse the C++ tier's lessons F1/F2 so the stimulus
      can't create false failures: partition source ids by engine, and keep
      read/write address windows disjoint.
-4. **Small follow-ups:** the ccache hit rate on the verilated UVM C++ was about
+4. **Diplomacy follow-ups:** a fuzz harness for the UC bridge, which has the #50 fixes by analogy only;
+   diplomatic wrappers for the UL / decoder bridges; and a wider `dip-sweep` (more seeds, more
+   `DIP_TXNS`) in `uvm-sweep` or on Railway.
+5. **Small follow-ups:** the ccache hit rate on the verilated UVM C++ was about
    27% on a warm run (the absolute paths in Verilator output are the likely cause;
    try `CCACHE_BASEDIR` / `CCACHE_NOHASHDIR`). Confirm `+UVM_VERBOSITY` works
    under `UVM_NO_DPI` before telling the swarm to rely on it.

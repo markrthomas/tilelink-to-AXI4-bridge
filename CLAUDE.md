@@ -32,6 +32,14 @@ sweeps: the `uvm-sweep` workflow (on demand / `uvm-sweep` PR label) or Railway S
 `docker/uvm-rr-swarm-task.md` (`make swarm-uvm-rr`). Status + history: `doc/UVM_SV_HANDOFF.md`.
 A claude.ai session working via GitHub (no local sim; CI is the simulator): start with `doc/NEXT_SESSION.md`.
 
+## rocket-chip Diplomacy wrapper (`diplomatic/`, `make dip-*`)
+`TLUHToAXI4Diplomatic` = rocket-chip `MixedAdapterNode(TLImp, AXI4Imp)` around `generated/TLUHToAXI4.sv` as a BlackBox.
+**Separate sbt build** (rocket-chip master is Chisel 6.7.0-only, unpublished; pinned `ROCKETCHIP_SHA`, checkout in
+`diplomatic/third_party/` via `make rocketchip-src`); the root build/`make elab` never load it. `make dip-fuzz` /
+`dip-sweep` run rocket-chip's TLFuzzer -> TLRAMModel -> bridge -> AXI4RAM with TLMonitors (the harness asserts are
+TB-side; the RTL stays assertion-free); `dip-teeth` = WSTRB=0 mutant; all in CI's `cocotb` job. It found three
+atomic-engine bugs (fixed in #50). Details: `diplomatic/README.md`.
+
 ## Agent swarms, run targets and tokens (swarm-kit)
 
 This repo carries the shared **DV swarm kit** (`markrthomas/dv-swarm-kit`, version in `.claude/swarm-kit.version`).
