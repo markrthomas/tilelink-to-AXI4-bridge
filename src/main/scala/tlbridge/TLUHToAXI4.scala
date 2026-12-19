@@ -379,7 +379,10 @@ class TLUHToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   io.axi.b.ready := (aState === sABresp && aBValid)
   io.axi.r.ready := (aState === sARead && aRValid)
 
-  when(aState === sARead && io.axi.r.fire) {
+  // Only the atomic's OWN beat (r.id == aSource) completes its read: in dSelR
+  // the read engine also fires R, and a Get burst's beat must not be taken as
+  // the atomic's old value (found by rocket-chip's TLFuzzer, diplomatic/).
+  when(aState === sARead && io.axi.r.fire && aRValid) {
     aOldData  := io.axi.r.bits.data
     // RRESP[1]=1 indicates SLVERR/DECERR — propagate as TL denied+corrupt.
     aRespErr  := io.axi.r.bits.resp(1)
@@ -389,7 +392,8 @@ class TLUHToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
     when(io.axi.r.bits.resp(1)) { aState := sAResp }
     .otherwise                  { aState := sAAW   }
   }
-  when(aState === sABresp && io.axi.b.fire) {
+  // Likewise only the atomic's own B (b.id == aSource) - dSelW fires the write engine's B.
+  when(aState === sABresp && io.axi.b.fire && aBValid) {
     // BRESP[1]=1 (SLVERR/DECERR) → denied. EXOKAY (01) is treated as success.
     when(io.axi.b.bits.resp(1)) { aRespErr := true.B }
     aState := sAResp
