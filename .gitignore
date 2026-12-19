@@ -70,6 +70,7 @@ cocotb/sim_build_ulite/
 cocotb/sim_build_uc/
 cocotb/sim_build_chi/
 cocotb/__pycache__/
+cocotb/tb/__pycache__/
 cocotb/results.xml
 /test/random/runs/
 /docker/last-run-metrics.json

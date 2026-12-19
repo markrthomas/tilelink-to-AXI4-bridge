@@ -2,7 +2,7 @@
 # -----------------------------------------------------------------------------
 # DV toolchain image for tilelink-to-axi4-bridge (Chisel 7 -> SystemVerilog, then Verilator / Icarus / cocotb /
 # SymbiYosys).  Added 2026-10-31 for the shared dv-swarm-kit; mirrors .github/workflows/ci.yml:
-#   JDK 17 + sbt (elab)   apt verilator + iverilog + lcov (sim, coverage)   cocotb 1.8.1 (cocotb)
+#   JDK 17 + sbt (elab)   apt verilator + iverilog + lcov (sim, coverage)   cocotb 1.9.2 + pyuvm 4.0.1 (cocotb)
 #   yosys (apt; formal uses the built-in `read -sv`) + SymbiYosys + yices (`smtbmc yices`)
 # CI installs OSS CAD Suite for formal; this image uses apt yosys + from-source sby + prebuilt yices instead.
 # The first `make elab` downloads Chisel/firtool via sbt (network needed once per container).
@@ -17,7 +17,8 @@ FROM ubuntu:24.04 AS tools
 ARG SBT_VERSION=1.10.5
 ARG YICES_VERSION=2.6.5
 ARG SBY_REF=79fc9eddca5e33a28cc2f2cd19c9825efd9a7255   # SymbiYosys main as of 2026-11-10, pinned
-ARG COCOTB_VERSION=1.8.1
+ARG COCOTB_VERSION=1.9.2
+ARG PYUVM_VERSION=4.0.1
 
 ENV DEBIAN_FRONTEND=noninteractive
 # bare C locale in containers makes Python's stdout ASCII-only; non-ASCII banners would then crash a run
@@ -44,7 +45,7 @@ ENV VIRTUAL_ENV=/opt/venv
 RUN python3 -m venv "$VIRTUAL_ENV"
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir "cocotb==${COCOTB_VERSION}" click
+    && pip install --no-cache-dir "cocotb==${COCOTB_VERSION}" "pyuvm==${PYUVM_VERSION}" click
 
 # SymbiYosys (pure Python)
 RUN git clone https://github.com/YosysHQ/sby /tmp/sby && git -C /tmp/sby checkout "${SBY_REF}" \
@@ -68,7 +69,8 @@ RUN if [ "$WITH_CLAUDE" = "1" ]; then \
 
 RUN java -version 2>&1 | head -1 && sbt --script-version && verilator --version && iverilog -V | head -1 \
     && yosys -V && sby --help >/dev/null && yices --version | head -1 \
-    && python -c "import cocotb; print('cocotb', cocotb.__version__)"
+    && python -c "import cocotb; print('cocotb', cocotb.__version__)" \
+    && python -c "import pyuvm; print('pyuvm', pyuvm.__version__)"
 
 # -----------------------------------------------------------------------------
 # full: the toolchain + this repo (Railway / swarm workflow).

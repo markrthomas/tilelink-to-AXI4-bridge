@@ -70,11 +70,11 @@ jobs:
           distribution: temurin
           cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
-      - name: Install icarus + cocotb
+      - name: Install icarus + cocotb + pyuvm
         run: |
           sudo apt-get update
           sudo apt-get install -y iverilog
-          python3 -m pip install --user 'cocotb==1.8.1'
+          python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: cocotb directed tests (make cocotb)
         run: make cocotb
@@ -119,11 +119,11 @@ jobs:
           distribution: temurin
           cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
       - uses: sbt/setup-sbt@v1
-      - name: Install verilator + icarus + cocotb + lcov
+      - name: Install verilator + icarus + cocotb + pyuvm + lcov
         run: |
           sudo apt-get update
           sudo apt-get install -y verilator iverilog lcov
-          python3 -m pip install --user 'cocotb==1.8.1'
+          python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: Install OSS CAD Suite (SymbiYosys + Yosys + solvers)
         uses: YosysHQ/setup-oss-cad-suite@v3

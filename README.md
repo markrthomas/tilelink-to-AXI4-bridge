@@ -10,7 +10,8 @@
 > material is provided as is, without warranty of any kind.
 
 TileLink → AXI bridges, written in Chisel and verified with a Verilator
-C++ testbench, SymbiYosys formal proofs, and cocotb.
+C++ testbench, SymbiYosys formal proofs, and a cocotb / pyuvm functional
+tier (the TL-UH suite is pyuvm; the other variants are migrating).
 
 This repo ships four bridges:
 
@@ -52,7 +53,7 @@ or CHI master port to a memory-mapped subordinate.
 | `generated/` | Emitted SystemVerilog — `TLUHToAXI4.sv`, `decoder/`, `ulite/`, `uc/`, `chi/` (git-ignored; `make elab` regenerates) |
 | `test/cpp/` | Verilator C++ testbenches — `tb_main.cpp` (TL-UH), `tb_ulite.cpp` (TL-UL), `tb_uc.cpp` (TL-UC), `tb_chi.cpp` (TL-C → CHI) |
 | `test/random/` | Seeded random regression — `rr.py` sweeps `tb_main.cpp` `+seed`, `corpus.json` replay gate (`make rr*`) |
-| `cocotb/` | cocotb env + tests for all four bridges — `test_bridge.py`/`env.py` (TL-UH), `test_ulite.py`/`env_ulite.py` (TL-UL), `test_uc.py`/`env_uc.py` (TL-UC), `test_chi.py`/`env_chi.py` (TL-C → CHI) |
+| `cocotb/` | functional tier for all four bridges — pyuvm `tb/` package + `test_bridge.py` (TL-UH); `test_ulite.py`/`env_ulite.py` (TL-UL), `test_uc.py`/`env_uc.py` (TL-UC), `test_chi.py`/`env_chi.py` (TL-C → CHI) still on plain cocotb, migrating |
 | `verification/formal/` | SymbiYosys wrappers — `tluhtoaxi4_props.sv`, `tlultoaxilite_props.sv`, `tluctoaxi4_props.sv`, `tlctochi_props.sv` |
 | `syn/` | Synthesis / DFT / low-power / PPA / GLS sign-off flows + `SIGNOFF.md` |
 | `pkg/` | IP-XACT packaging + release bundle (`make pkg` / `make release`) |
@@ -286,7 +287,7 @@ arbitrated acquire/release-first.  See
 | Lint — TL-C → CHI | `make lint-chi` — 0 warnings |
 | Coverage — TL-C → CHI | `make coverage-chi` — 80.3% line (remainder is unused CHI Issue-E sideband ports — see `doc/ASSERTIONS.md` §9.7) |
 | Formal — TL-C → CHI | `make formal-chi` — BMC depth 30, F-CHI-1..11 + 19 cover goals across all four engines |
-| Cocotb — TL-UH | `make cocotb` — 9 directed tests on Icarus (`cocotb/test_bridge.py`, incl. atomic add/xor/swap) |
+| pyuvm — TL-UH | `make cocotb` (alias `make pyuvm`) — 9 directed pyuvm tests on Icarus (`cocotb/test_bridge.py` + `cocotb/tb/tl_uh.py`: driver + AXI responder + independent scoreboard; incl. atomic add/xor/swap) |
 | Cocotb — TL-UL → AXI4-Lite | `make cocotb-ulite` — 5 directed tests on Icarus (`cocotb/test_ulite.py`: aligned put/get, byte lanes, half-word, partial put, hint) |
 | Cocotb — TL-UC → AXI4 | `make cocotb-uc` — 6 directed tests on Icarus (`cocotb/test_uc.py`: AcquireBlock NtoT/NtoB, AcquirePerm, Release, ReleaseData, TL-UH carry-over) |
 | Cocotb — TL-C → CHI | `make cocotb-chi` — 4 directed tests on Icarus (`cocotb/test_chi.py`) |
