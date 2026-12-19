@@ -13,6 +13,7 @@ module tb_dip_top;
   TLUHToAXI4FuzzRAM dut (.clock(clock), .reset(reset), .io_finished(finished));
 
   logic dump = 1'b0;            // tells the bound tluh_probe to print its summary
+  int   dump_wait = 0;
   longint unsigned cycles = 0;
   longint unsigned max_cycles = 2000000;
 
@@ -32,7 +33,8 @@ module tb_dip_top;
       dump <= 1'b1;
       $display("DIPLOMACY FUZZ FAIL: timeout after %0d cycles (fuzzer not finished - hang?)", cycles);
     end
-    if (dump) begin                       // one cycle later: probe has printed
+    if (dump) dump_wait <= dump_wait + 1;
+    if (dump_wait == 3) begin             // a few edges later, so the bound probe has printed
       if (finished) $finish; else $fatal(1);
     end
   end
