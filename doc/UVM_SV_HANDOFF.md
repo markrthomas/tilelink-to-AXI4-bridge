@@ -14,7 +14,7 @@ golden model (no new or weaker checker at any tier):
 | pyuvm directed | `make cocotb` | Icarus | on the gate (CI `cocotb` job), 9 tests |
 | pyuvm directed | `make uvm` | Verilator 5.050 | local, 9 tests + mutation-proven |
 | pyuvm random | `make uvm-rand SEED=.. N=..` | Verilator 5.050 | local, seeded/deterministic, mutation-proven |
-| **SV-UVM** | `make uvm-sv` / `uvm-sv-rand` / `uvm-sv-lint` | Verilator 5.050 + Accellera uvm-core | **new skeleton** — `uvm-sv-lint` verified locally; full `--binary` build deferred (see §1) |
+| **SV-UVM** | `make uvm-sv` / `uvm-sv-rand` / `uvm-sv-lint` / `uvm-sv-det` / `uvm-sv-teeth` | Verilator 5.050 + Accellera uvm-core | **verified in CI** (`uvm` job, PR #45) — directed, random, determinism, mutation teeth (see §1 status) |
 
 The SV-UVM env lives in `verification/uvm/` (see its README). It is a 1:1 port
 of `cocotb/tb/tl_uh.py`: same reference memory, same per-opcode checks, a
@@ -34,6 +34,24 @@ why the full SV-UVM build + run is a CI / Railway job, not a laptop gate.
 
 ## 1. Step A — finish verifying the SV-UVM env (one-time, resourced host)
 
+> **Status 2026-12-19: DONE in CI** (`uvm` job, run 50515003592, PR #45).
+> - `uvm-sv` → `UVM PASS: 22 transactions checked`, 0 `UVM_ERROR`.
+> - `uvm-sv-rand SEED=1/2 N=200` → PASS; `uvm-sv-det` → seed 1 twice
+>   `UVM SIG 3c6cbe0e20509372` (identical), seed 2 `3de662b7d5411a3b`.
+> - `uvm-sv-teeth` (WSTRB tied to `8'h0` in a copy of the RTL) → FAILS on
+>   `[SB] Get beat 0 data 0x0 != 0xdeadbeefcafebabe`.
+> - Cost on `ubuntu-latest`: SV-UVM `--binary` build ≈ 2 min 10 s (not the
+>   feared many-minutes; it was the ≈6 GiB laptop that was slow); Verilator
+>   5.050 from source ≈ 7 min, cached after the first run; whole job ≈ 6 min warm.
+>
+> Two TB bugs the full run exposed (both fixed, neither visible to
+> `uvm-sv-lint`): (1) reset was never released, so the directed test hung at
+> the global timeout; (2) `void'($urandom(seed))` didn't reseed the thread RNG
+> on Verilator, so every `+seed` ran identical stimulus — now
+> `process::self().srandom(seed)`. Every run prints `UVM SIG` (an FNV-1a fold
+> of each checked transaction) so determinism is checkable and the swarm has a
+> per-run fingerprint.
+
 On a host with ≥8 GiB RAM and time (CI runner, Railway, or a workstation):
 
 ```
@@ -42,7 +60,8 @@ make uvm-sv-rand SEED=1 N=200   # build (cached) + 200 seeded-random txns
 ```
 
 **Acceptance:**
-1. `uvm-sv` prints `UVM PASS: 13 transactions checked` and no `UVM_ERROR`.
+1. `uvm-sv` prints `UVM PASS: 22 transactions checked` and no `UVM_ERROR`
+   (the 9 directed scenarios issue 22 TL transactions).
 2. `uvm-sv-rand` passes for several seeds; the same seed reruns identically
    (determinism), different seeds differ.
 3. **Teeth** (mutation parity, per the repo doctrine): with the generated SV
@@ -56,6 +75,12 @@ check. Record any genuinely unsupported SV-UVM construct as a known subset —
 "a skip is not run", not a pass.
 
 ## 2. Step B — CI `uvm` job
+
+> **Status 2026-12-19: landed as PR #45** — own cached Verilator 5.050 (the
+> 5.047 pins are untouched), cached uvm-core, ccache, caches saved even on
+> failure; runs `uvm`, `uvm-rand`, `uvm-sv-lint`, `uvm-sv`, `uvm-sv-rand`
+> (seeds 1, 2), `uvm-sv-det`, `uvm-sv-teeth`. Whether it is a required check is
+> still the owner's call (§4). **Next: Step C.**
 
 Add a `uvm` job to `.github/workflows/ci.yml`, parallel to `cocotb` / `formal`
 / `chi`. It needs a **UVM-capable Verilator (5.050, from source)** — this is

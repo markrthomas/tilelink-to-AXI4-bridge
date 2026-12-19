@@ -208,6 +208,8 @@ help:
 	@echo "  uvm-sv-lint   SV-UVM env (verification/uvm/): Verilator elaborates UVM+DUT+TB (fast)"
 	@echo "  uvm-sv        SV-UVM directed smoke (Accellera uvm-core, --binary; heavy first build)"
 	@echo "  uvm-sv-rand   SV-UVM seeded-random run: make uvm-sv-rand SEED=7 N=200"
+	@echo "  uvm-sv-det    SV-UVM determinism: same seed twice -> identical UVM SIG, SEED2 differs"
+	@echo "  uvm-sv-teeth  SV-UVM mutation proof: WSTRB=0 copy of the RTL must FAIL the scoreboard"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -507,13 +509,17 @@ uvm-rand: $(SV)
 # uvm-sv — SystemVerilog-UVM env (Accellera uvm-core on Verilator --binary),
 # the same scoreboard as the pyuvm TB.  `uvm-sv-lint` is the quick structural
 # check; the full build compiles verilated UVM C++ (heavy, best in CI/Railway).
-.PHONY: uvm-sv uvm-sv-lint uvm-sv-rand
+.PHONY: uvm-sv uvm-sv-lint uvm-sv-rand uvm-sv-det uvm-sv-teeth
 uvm-sv-lint: $(SV)
 	$(MAKE) -C verification/uvm lint
 uvm-sv: $(SV)
 	$(MAKE) -C verification/uvm smoke
 uvm-sv-rand: $(SV)
 	$(MAKE) -C verification/uvm rand $(if $(SEED),SEED=$(SEED)) $(if $(N),N=$(N))
+uvm-sv-det: $(SV)
+	$(MAKE) -C verification/uvm det $(if $(SEED),SEED=$(SEED)) $(if $(SEED2),SEED2=$(SEED2)) $(if $(N),N=$(N))
+uvm-sv-teeth: $(SV)
+	$(MAKE) -C verification/uvm teeth
 
 ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 

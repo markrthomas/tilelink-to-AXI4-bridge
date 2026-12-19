@@ -77,6 +77,9 @@ verification/uvm/obj_dir/
 verification/uvm/logs/
 verification/uvm/build.log
 verification/uvm/uvm-core/
+verification/uvm/obj_dir_mut/
+verification/uvm/mut/
+verification/uvm/build_mut.log
 cocotb/results.xml
 /test/random/runs/
 /docker/last-run-metrics.json

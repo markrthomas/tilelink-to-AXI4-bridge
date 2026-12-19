@@ -89,8 +89,25 @@ module tb_uvm_top;
     .io_axi_r_bits_last    (vif.r_last)
   );
 
+  // Reset: a 1:1 port of reset_dut() in cocotb/tb/tl_uh.py - zero every DUT
+  // input, hold reset for RESET_CYCLES rising edges, then release it.  The
+  // driver and the AXI responder both wait for reset to read 0 before acting.
+  localparam int RESET_CYCLES = 8;
   initial begin
-    vif.reset = 1'b1;
+    vif.reset     = 1'b1;
+    vif.a_valid   = 1'b0; vif.a_opcode = '0; vif.a_param = '0; vif.a_size = '0;
+    vif.a_source  = '0;   vif.a_address = '0; vif.a_mask = '0; vif.a_data = '0;
+    vif.a_corrupt = 1'b0; vif.d_ready  = 1'b0;
+    vif.aw_ready  = 1'b0; vif.w_ready  = 1'b0;
+    vif.b_valid   = 1'b0; vif.b_id     = '0; vif.b_resp = '0;
+    vif.ar_ready  = 1'b0;
+    vif.r_valid   = 1'b0; vif.r_id     = '0; vif.r_data = '0; vif.r_resp = '0;
+    vif.r_last    = 1'b0;
+    repeat (RESET_CYCLES) @(posedge clock);
+    vif.reset <= 1'b0;
+  end
+
+  initial begin
     uvm_config_db#(virtual tluh_if)::set(null, "*", "vif", vif);
     run_test();
   end
