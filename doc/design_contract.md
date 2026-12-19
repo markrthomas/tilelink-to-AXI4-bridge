@@ -28,11 +28,12 @@ Each per-variant design spec is **normative**: where the Chisel source and a spe
 the spec wins and the source is brought into line. This contract summarises the interface and
 the invariants; it does not restate the specs.
 
-**Out of scope for `contract-v1.0`:** `TLCToCHI` (TL-C → CHI Issue-E) is coherence **work in
-progress** (stage 1 of 7, lint-clean skeleton only — [`CHI_PLAN.md`](CHI_PLAN.md)) and is
-**excluded** from the frozen set and from every sign-off gate. Whether v1.0 freezes the three
-non-coherent bridges and defers CHI, or waits for CHI stages 2–7, is an open owner decision
-([Freeze status](#freeze-status)).
+**Out of scope for `contract-v1.0`:** `TLCToCHI` (TL-C → CHI Issue-E) is the coherent variant.
+All seven build stages have landed and it is fully verified (lint / sim / formal / cocotb /
+coverage — [`CHI_PLAN.md`](CHI_PLAN.md), [`DESIGN_SPEC_CHI.md`](DESIGN_SPEC_CHI.md)), but it is
+deliberately **excluded** from the frozen set and from the `contract-v1.0` sign-off gates
+(synthesis / DFT / low-power / PPA / GLS / packaging run the three non-coherent tops only).
+Whether v1.0 also freezes CHI is an open owner decision ([Freeze status](#freeze-status)).
 
 ## 2. Normative references
 
@@ -74,7 +75,7 @@ clock-domain crossings**. Each top is a TileLink slave (sinks `A`, sources `D`) 
 master (sources `AW`/`W`/`AR`, sinks `B`/`R`). Signal-level port tables and the exact opcode /
 burst / error mapping are in the per-variant specs (§1); the IP-XACT in
 [`../pkg/ip-xact/`](../pkg/ip-xact/) is the machine-readable interface and is gated against the
-SV by `make pkg` (port-sync: 53 / 36 / 68 ports).
+SV by `make pkg` (port-sync: 53 / 36 / 74 ports).
 
 Default parameters (elaboration-time; no runtime SV parameters):
 
