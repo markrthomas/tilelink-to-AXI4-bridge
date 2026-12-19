@@ -58,7 +58,7 @@ jobs:
           for s in sorted(b): print(f"seed {s}: sweep {a.get(s)}  rerun {b[s]}")
           raise SystemExit(f"determinism FAIL for seeds {bad}" if bad else 0)
           PY
-      - name: Triage teeth (WSTRB=0 mutant swept: detected, scoreboard-only, clustered)
+      - name: "Triage teeth (WSTRB=0 mutant swept - detected, scoreboard-only, clustered)"
         run: |
           make uvm-sv-teeth
           UVM_RR_BIN="$PWD/verification/uvm/obj_dir_mut/Vtb_uvm_top" python3 verification/uvm/uvm_rr.py run \
