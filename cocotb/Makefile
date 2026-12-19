@@ -64,4 +64,9 @@ EXTRA_ARGS += --trace --trace-structs
 endif
 endif
 
+# Seeded random UVM run config (read by RandomSeq.body); forwarded to the sim.
+UVM_RAND_SEED ?= 1
+UVM_RAND_N    ?= 50
+export UVM_RAND_SEED UVM_RAND_N
+
 include $(shell cocotb-config --makefiles)/Makefile.sim

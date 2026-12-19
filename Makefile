@@ -204,6 +204,7 @@ help:
 	@echo "  formal        SymbiYosys BMC + cover (verification/formal/)"
 	@echo "  cocotb        pyuvm directed tests on Icarus (cocotb/; alias: pyuvm, test)"
 	@echo "  uvm           same pyuvm tests on the Verilator backend (uvm tier; WAVE=1 for VCD)"
+	@echo "  uvm-rand      N seeded-random TL txns on the Verilator UVM TB: make uvm-rand SEED=7 N=200"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -492,6 +493,13 @@ pyuvm test: cocotb
 # (faster, the base for seeded random UVM runs).  `make uvm WAVE=1` dumps a VCD.
 uvm: $(SV)
 	$(MAKE) -C cocotb SIM=verilator
+
+# uvm-rand — N seeded-random TL transactions on the Verilator UVM TB, checked
+# by the same scoreboard.  Deterministic per seed: `make uvm-rand SEED=7 N=200`.
+.PHONY: uvm-rand
+uvm-rand: $(SV)
+	$(MAKE) -C cocotb SIM=verilator MODULE=test_random \
+		$(if $(SEED),UVM_RAND_SEED=$(SEED)) $(if $(N),UVM_RAND_N=$(N))
 
 ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 
