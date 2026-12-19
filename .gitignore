@@ -72,6 +72,11 @@ cocotb/sim_build_chi/
 cocotb/sim_build_verilator/
 cocotb/__pycache__/
 cocotb/tb/__pycache__/
+# SV-UVM env (verification/uvm/): Verilator build dir, logs, cloned uvm-core
+verification/uvm/obj_dir/
+verification/uvm/logs/
+verification/uvm/build.log
+verification/uvm/uvm-core/
 cocotb/results.xml
 /test/random/runs/
 /docker/last-run-metrics.json

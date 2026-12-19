@@ -1,0 +1,161 @@
+# Handoff — UVM random testing: CI job + Railway swarm
+
+This plan hands off the UVM work from "a local skeleton that elaborates and
+runs" to "a CI gate plus a Railway random-UVM swarm". It is written so another
+engineer (or a swarm) can pick it up without re-deriving context.
+
+## 0. Where we are now (the skeleton)
+
+Three tiers already exist and are driven by the **same** TL-UH scoreboard /
+golden model (no new or weaker checker at any tier):
+
+| tier | entry | backend | status |
+|---|---|---|---|
+| pyuvm directed | `make cocotb` | Icarus | on the gate (CI `cocotb` job), 9 tests |
+| pyuvm directed | `make uvm` | Verilator 5.050 | local, 9 tests + mutation-proven |
+| pyuvm random | `make uvm-rand SEED=.. N=..` | Verilator 5.050 | local, seeded/deterministic, mutation-proven |
+| **SV-UVM** | `make uvm-sv` / `uvm-sv-rand` / `uvm-sv-lint` | Verilator 5.050 + Accellera uvm-core | **new skeleton** — `uvm-sv-lint` verified locally; full `--binary` build deferred (see §1) |
+
+The SV-UVM env lives in `verification/uvm/` (see its README). It is a 1:1 port
+of `cocotb/tb/tl_uh.py`: same reference memory, same per-opcode checks, a
+directed test with the 9 directed scenarios and a seeded-random test
+(`+ntrans` / `+seed`).
+
+**Verified locally so far:**
+- `make uvm-sv-lint` → Verilator elaborates uvm-core + the DUT + the TB clean
+  (all 61 DUT ports wired 1:1, every class/sequence/type well-formed), ~8 s.
+- The pyuvm `make uvm` / `make uvm-rand` tiers pass and catch a mutation.
+
+**Not yet verified locally (deliberately):** the full SV-UVM `--binary` run.
+The first build compiles verilated UVM C++ — a one-time, cached cost of many
+minutes and a few GiB of RAM. On this ≈6 GiB host it does not finish in a
+practical interactive window (it does not OOM; it is CPU/time bound). That is
+why the full SV-UVM build + run is a CI / Railway job, not a laptop gate.
+
+## 1. Step A — finish verifying the SV-UVM env (one-time, resourced host)
+
+On a host with ≥8 GiB RAM and time (CI runner, Railway, or a workstation):
+
+```
+make uvm-sv                     # build + tluh_directed_test → "UVM PASS"
+make uvm-sv-rand SEED=1 N=200   # build (cached) + 200 seeded-random txns
+```
+
+**Acceptance:**
+1. `uvm-sv` prints `UVM PASS: 13 transactions checked` and no `UVM_ERROR`.
+2. `uvm-sv-rand` passes for several seeds; the same seed reruns identically
+   (determinism), different seeds differ.
+3. **Teeth** (mutation parity, per the repo doctrine): with the generated SV
+   mutated (`io_axi_w_bits_strb = 8'h0`), `uvm-sv` **FAILS** with a Get/atomic
+   scoreboard mismatch; `make elab` restores it and it PASSES again. This is
+   the same proof already shown for the pyuvm tiers.
+
+If a Verilator/uvm-core incompatibility surfaces that `uvm-sv-lint` did not
+(it only elaborates), fix it in `verification/uvm/`, never by weakening a
+check. Record any genuinely unsupported SV-UVM construct as a known subset —
+"a skip is not run", not a pass.
+
+## 2. Step B — CI `uvm` job
+
+Add a `uvm` job to `.github/workflows/ci.yml`, parallel to `cocotb` / `formal`
+/ `chi`. It needs a **UVM-capable Verilator (5.050, from source)** — this is
+**separate from** the `formal` / `chi` / coverage jobs, which pin Verilator
+**5.047** (OSS CAD Suite `2026-04-13`) because 5.049+ ICEs on `TLCToCHI.sv`
+under `--coverage`. Do **not** change those pins; the UVM job gets its own
+Verilator and never runs `--coverage` on the CHI RTL.
+
+Job shape:
+```yaml
+  uvm:
+    needs: regress
+    runs-on: ubuntu-latest          # 7 GB RAM, 2 vCPU — adequate for the build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6       # (+ sbt cache, as the cocotb job)
+        with: { java-version: '17', distribution: temurin, cache: sbt }
+      - uses: sbt/setup-sbt@v1
+      # Verilator 5.050 — prefer the shared dv-tools image / a cached build over
+      # compiling from source every run (the from-source build is ~10 min).
+      - name: Verilator 5.050 (cache or build)
+        run: ...                          # see note below
+      - name: pyuvm on Verilator (make uvm) + short random
+        run: |
+          python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          make uvm
+          make uvm-rand SEED=1 N=200
+      - name: SV-UVM lint (always) + directed smoke + short random
+        run: |
+          make uvm-sv-lint
+          make uvm-sv                      # directed, UVM PASS
+          make uvm-sv-rand SEED=1 N=200
+```
+
+Notes / decisions for whoever lands this:
+- **Verilator source of truth:** the shared `markrthomas/dv-tools` image already
+  builds Verilator 5.050 (the eth-dj-to-pcie repo's `uvm` CI job uses it). Reuse
+  that image (container job) or cache a from-source build keyed on the Verilator
+  rev — do not pay ~10 min per run. The `uvm-core` clone (`UVM_REF` pinned in
+  `verification/uvm/Makefile`) should likewise be cached.
+- **Gate vs. advisory:** `uvm-sv-lint` and the pyuvm `uvm` tiers are cheap →
+  put them on the gate. The SV-UVM `--binary` build is heavier; if a run exceeds
+  the job budget, keep `uvm-sv-lint` + the pyuvm tiers on the gate and move the
+  full SV-UVM smoke to the same job behind the Verilator cache (still required,
+  just after the cached build). Never silently drop it — if it is not run, say
+  so in the job summary.
+- **Seeds:** CI runs a *fixed* small seed set (determinism + speed). The broad
+  sweep is the Railway swarm's job (§3), not CI's.
+
+## 3. Step C — Railway random-UVM swarm (Swarm-B shape)
+
+Model it on the existing random-regression tier (`test/random/`, `make rr*`)
+and Swarm B (`make swarm-rr`, `docker/rr-swarm-task.md`) — same contract, new
+stimulus front end. The random UVM sweep drives `make uvm-sv-rand` (and/or the
+pyuvm `make uvm-rand`) across a seed range, same scoreboard, deterministic per
+seed.
+
+Reuse the rr contract verbatim so the existing manager/runner/triage/debugger
+roles work unchanged:
+- **runner:** build once (`make uvm-sv` to warm `obj_dir`), then sweep
+  `uvm-sv-rand SEED=<base+i> N=<n>` for N jobs; write one JSONL line per job
+  `{job, seed, config, status, signature, log, repro}`; exit non-zero iff any
+  FAIL. `signature` = the first failing scoreboard line (e.g. `Get beat 0 data
+  …`). `repro` = `make uvm-sv-rand SEED=<s> N=<n>`.
+- **triage:** cluster FAILs by `signature`; one line + repro per cluster.
+- **debugger:** root-cause one cluster from the log + a focused waveform
+  (`verilator --trace`); fix TB/model issues in `verification/uvm/`; a DUT
+  behaviour change is written up for the owner, never self-merged.
+- **test-author:** promote each distinct repro into a corpus
+  (`verification/uvm/corpus.json`, same schema as `test/random/corpus.json`);
+  prove fail-before / pass-after; the replay of `"fixed": true` entries is the
+  gate (`make uvm-sv-replay`, to be added mirroring `make rr-replay`).
+
+Where it runs (same as the rr swarm): Railway swarm service
+(`docker/entrypoint.sh swarm --task docker/rr-swarm-task.md`, or a new
+`uvm-swarm-task.md` if the stimulus knobs diverge), image = the dv-tools
+toolchain (Verilator 5.050 + uvm-core baked in so no per-run build). Results —
+`runs/<UTC>-<sha>/` with the JSONL and logs — go to the **`metrics-data`**
+branch, never to `main`, exactly as the batch/metrics flow already does.
+Determinism + signatures are required (one seed twice → identical); the corpus
+replay gates.
+
+**Acceptance for the swarm step:** a seed sweep (e.g. 1–500) runs green or
+produces clustered, reproducible signatures; at least one seed's repro is in
+the corpus and gated by replay; `RR`-style determinism holds.
+
+## 4. Open decisions for the owner
+- Whether the SV-UVM full `--binary` smoke is a **hard gate** in CI or an
+  advisory job gated only by `uvm-sv-lint` + the pyuvm tiers (depends on the
+  runner budget once the Verilator/uvm-core caches are in place — measure it).
+- Whether to converge the pyuvm and SV-UVM random tiers on one corpus schema or
+  keep them separate (they share the scoreboard but not the sequence language).
+- Upgrading the SV-UVM random sequence from `$urandom` to constrained
+  `randomize()` once the chosen Verilator rev's constraint support is confirmed
+  (the `$urandom` form is deliberate — maximally Verilator-portable today).
+
+## 5. Doctrine (unchanged, applies to every step above)
+Verify every claim against a real artifact ("no artifact = not verified").
+Never weaken or skip a checker to get green; a skip is "not run", not a pass.
+Keep the RTL assertion-free. DUT behaviour/interface changes are the owner's
+call — write them up, do not self-merge. Branches `swarm/<date>-<topic>`; never
+push to `main`, never force-push.
