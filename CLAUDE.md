@@ -30,6 +30,7 @@ is `UVM_HOME`; CI's `uvm` job builds/caches its own (`.github/actions/uvm-toolch
 `uvm-sv-replay` (`verification/uvm/uvm_rr.py`, rr.py's contract; corpus replay gates on the pinned `UVM SIG`). Broad
 sweeps: the `uvm-sweep` workflow (on demand / `uvm-sweep` PR label) or Railway Swarm B with
 `docker/uvm-rr-swarm-task.md` (`make swarm-uvm-rr`). Status + history: `doc/UVM_SV_HANDOFF.md`.
+A claude.ai session working via GitHub (no local sim; CI is the simulator): start with `doc/NEXT_SESSION.md`.
 
 ## Agent swarms, run targets and tokens (swarm-kit)
 
