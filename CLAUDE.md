@@ -4,7 +4,9 @@
 The swarm itself is the shared kit described in the block below; this repo's profile is `.claude/swarm.env`
 (envs: `sim cocotb sim-chi cocotb-chi`; gate: `make check`). The DUT is **Chisel**: edit `src/main/scala/`, then
 `make elab` regenerates `generated/*.sv` (git-ignored) - never edit or mutate generated SV; mutations go in the Scala.
-The Dockerfile is new (2026-10-31) and was not built when written.
+The Dockerfile's `tools` stage is built and smoke-tested by the `tools-image` workflow (first built 2026-12-19); from
+`main` it publishes `ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main` (linked to this repo, public via
+the repo), the base `docker/Dockerfile.railway` starts from.
 
 ## Random regression (`test/random/`, `make rr*`)
 The random tier exists now (bootstrapped 2026-12-18; **set `RR_STATUS=present` in `.claude/swarm.env`** — that file

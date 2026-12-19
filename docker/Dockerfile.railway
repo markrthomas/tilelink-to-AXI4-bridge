@@ -9,7 +9,7 @@
 # Needs (docs/dockerfile.md in the kit, "Railway"):
 #   - CI publishing the Dockerfile `tools` stage as ghcr.io/<owner>/<repo>/dv-tools:tools-main on pushes to main;
 #   - that package PUBLIC (Railway cannot pull a private base image during a build) - so it must hold only the
-#     toolchain, never repo source.
+#     toolchain, never repo source.  Here it is: it is linked to this public repo and inherits its visibility.
 # TOOLS_IMAGE: a Railway service variable of the same name overrides it (e.g. a pinned tools-<hash>).  After a merge
 # that changes the Dockerfile, Redeploy once CI has re-tagged tools-main.
 ARG TOOLS_IMAGE=ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main

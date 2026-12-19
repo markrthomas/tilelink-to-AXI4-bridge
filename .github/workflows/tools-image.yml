@@ -10,11 +10,11 @@ name: tools-image
 # the image's Verilator 5.050 + uvm-core + the corpus replay) must pass, i.e. the
 # Railway Swarm-B UVM sweep has a working toolchain.
 #
-# One-time owner steps (GitHub UI; this workflow can't do them):
-#   - after the first push from main: Packages -> dv-tools -> Package settings ->
-#     Change visibility -> Public (Railway can't pull a private base image; the
-#     image holds only public tools, never repo source);
-#   - Railway: Redeploy the services once tools-main exists.
+# The package is linked to this repo and inherits its (public) visibility, so
+# Railway can pull it; it holds only public tools, never repo source.  If this
+# repo is ever made private, make the package public by hand (Package settings
+# -> Change visibility) or Railway's build loses its base image.
+# After a toolchain change lands on main: Redeploy the Railway services.
 
 on:
   workflow_dispatch:
