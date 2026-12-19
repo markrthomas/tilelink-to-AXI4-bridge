@@ -214,6 +214,9 @@ help:
 	@echo "  uvm-sv-rr-triage  cluster a sweep's failures: make uvm-sv-rr-triage RUN=verification/uvm/runs/<ts>"
 	@echo "  uvm-sv-replay rerun verification/uvm/corpus.json (gates on fixed entries + their pinned UVM SIG)"
 	@echo "  swarm-uvm-rr  Swarm B (random regression) on the SV-UVM sweep (docker/uvm-rr-swarm-task.md)"
+	@echo "  dip-elab      rocket-chip Diplomacy: elaborate the TLUHToAXI4 diplomatic wrapper + fuzz harness (diplomatic/)"
+	@echo "  dip-fuzz      TLFuzzer -> TLRAMModel -> TLUHToAXI4Diplomatic -> AXI4RAM on Verilator (DIP_TXNS=5000)"
+	@echo "  dip-teeth     dip-fuzz against the WSTRB=0 mutant copy: rocket-chip's TLRAMModel must catch it"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -557,7 +560,7 @@ clean:
 	$(MAKE) -C verification/formal clean
 	rm -rf cocotb/sim_build cocotb/sim_build_ulite cocotb/sim_build_uc cocotb/sim_build_chi cocotb/sim_build_verilator cocotb/__pycache__ cocotb/tb/__pycache__ cocotb/results.xml cocotb/*.vcd
 	$(MAKE) -C verification/uvm clean
-	rm -rf $(RR_DIR)/runs
+	rm -rf $(RR_DIR)/runs build_dip diplomatic/target
 
 # ---- Random regression (test/random/README.md) --------------------------------
 # A seeded sweep through the existing tb_main.cpp scoreboard (183 self-checks/run
@@ -590,3 +593,53 @@ include swarm.mk
 
 # shared DV metrics targets: metrics dashboard rr-metrics railway-import (markrthomas/dv-swarm-kit)
 include metrics/metrics.mk
+
+# -----------------------------------------------------------------------------
+# rocket-chip Diplomacy wrapper (diplomatic/, its own sbt build: rocket-chip master
+# builds only on Chisel 6.7.0, the bridges are Chisel 7.7.0).  The wrapper is a
+# MixedAdapterNode(TLImp, AXI4Imp) around generated/TLUHToAXI4.sv as a BlackBox;
+# dip-fuzz drives it with rocket-chip's TLFuzzer and checks it with rocket-chip's
+# TLRAMModel + TLMonitors (SV assertions).  Details: diplomatic/README.md.
+# -----------------------------------------------------------------------------
+ROCKETCHIP_SHA   := 052ab7b5bfc43d21022399bdb3561874286a3eaa
+ROCKETCHIP_DIR   := third_party/rocket-chip
+DIP_GEN          := $(GEN_DIR)/diplomatic
+DIP_SV           := $(DIP_GEN)/TLUHToAXI4FuzzRAM.sv
+DIP_TXNS         ?= 5000
+DIP_VFLAGS       := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD \
+                    +define+PRINTF_COND=0 --top-module tb_dip_top -j 0
+.PHONY: rocketchip-src dip-elab dip-fuzz dip-teeth
+
+# pinned rocket-chip + the three submodules the build needs (cde, diplomacy,
+# hardfloat; not the chisel submodule - Chisel 6.7.0 comes from Maven)
+rocketchip-src: $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA)
+$(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA):
+	rm -rf $(ROCKETCHIP_DIR) && mkdir -p $(ROCKETCHIP_DIR)
+	git -C $(ROCKETCHIP_DIR) init -q
+	git -C $(ROCKETCHIP_DIR) remote add origin https://github.com/chipsalliance/rocket-chip.git
+	git -C $(ROCKETCHIP_DIR) fetch -q --depth 1 origin $(ROCKETCHIP_SHA)
+	git -C $(ROCKETCHIP_DIR) checkout -q FETCH_HEAD
+	git -C $(ROCKETCHIP_DIR) submodule update -q --init --depth 1 dependencies/cde dependencies/diplomacy dependencies/hardfloat
+	touch $@
+
+$(DIP_SV): $(ROCKETCHIP_DIR)/.pinned-$(ROCKETCHIP_SHA) $(SV) $(wildcard diplomatic/src/main/scala/tlbridge/diplomatic/*.scala) diplomatic/build.sbt src/main/scala/tlbridge/Bundles.scala
+	cd diplomatic && $(SBT) -batch -Dtxns=$(DIP_TXNS) "runMain tlbridge.diplomatic.DiplomaticMain"
+dip-elab: $(DIP_SV)
+
+# The harness SV + the bridge SV (BlackBox body) + the clock/reset top.
+dip-fuzz: $(DIP_SV)
+	@mkdir -p build_dip/logs
+	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj diplomatic/tb/tb_dip_top.sv $(DIP_GEN)/*.sv $(SV) > build_dip/build.log 2>&1 || (tail -40 build_dip/build.log; exit 1)
+	cd build_dip && ./obj/Vtb_dip_top > logs/dip_fuzz.log 2>&1; rc=$$?; tail -5 logs/dip_fuzz.log; \
+	  grep -q "DIPLOMACY FUZZ PASS" logs/dip_fuzz.log && [ $$rc -eq 0 ] || { echo "dip-fuzz: FAIL (build_dip/logs/dip_fuzz.log)"; exit 1; }
+
+# Mutation proof (same WSTRB=0 copy as uvm-sv-teeth; generated/ untouched):
+# rocket-chip's TLRAMModel / TLMonitor must fire.
+dip-teeth: $(DIP_SV)
+	$(MAKE) -C verification/uvm mut/TLUHToAXI4.sv
+	@mkdir -p build_dip/logs
+	$(VERILATOR) $(DIP_VFLAGS) --Mdir build_dip/obj_mut diplomatic/tb/tb_dip_top.sv $(DIP_GEN)/*.sv verification/uvm/mut/TLUHToAXI4.sv > build_dip/build_mut.log 2>&1 || (tail -40 build_dip/build_mut.log; exit 1)
+	-cd build_dip && ./obj_mut/Vtb_dip_top > logs/dip_teeth.log 2>&1
+	@if grep -q "DIPLOMACY FUZZ PASS" build_dip/logs/dip_teeth.log; then echo "dip-teeth: FAIL - WSTRB=0 mutant passed the rocket-chip fuzz/model"; exit 1; fi
+	@grep -qiE 'Assertion failed|TLRAMModel|\$$fatal|%Error' build_dip/logs/dip_teeth.log || { echo "dip-teeth: FAIL - mutant did not fail on an assertion:"; tail -15 build_dip/logs/dip_teeth.log; exit 1; }
+	@echo "dip-teeth: OK - WSTRB=0 mutant caught:"; grep -m3 -iE 'Assertion failed|TLRAMModel|%Error' build_dip/logs/dip_teeth.log
