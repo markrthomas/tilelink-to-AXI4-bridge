@@ -1,0 +1,77 @@
+name: tools-image
+
+# Builds the Dockerfile `tools` stage (the DV toolchain, no repo source) and, on
+# main, publishes it as ghcr.io/<owner>/<repo>/dv-tools:tools-<hash> + :tools-main
+# - the image docker/Dockerfile.railway starts FROM.  Until this workflow existed
+# nothing published that tag, so the Railway batch/swarm services had no base image.
+#
+# PRs that touch the toolchain build it (never push) and smoke-test it: inside the
+# image, against this checkout, `make uvm-sv-replay` (elab + the SV-UVM build with
+# the image's Verilator 5.050 + uvm-core + the corpus replay) must pass, i.e. the
+# Railway Swarm-B UVM sweep has a working toolchain.
+#
+# One-time owner steps (GitHub UI; this workflow can't do them):
+#   - after the first push from main: Packages -> dv-tools -> Package settings ->
+#     Change visibility -> Public (Railway can't pull a private base image; the
+#     image holds only public tools, never repo source);
+#   - Railway: Redeploy the services once tools-main exists.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Dockerfile, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+  pull_request:
+    branches: [main]
+    paths: [Dockerfile, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: uvm-core pin in step (Dockerfile ARG UVM_REF == verification/uvm/Makefile UVM_REF)
+        run: |
+          d=$(sed -n 's/^ARG UVM_REF=//p' Dockerfile); m=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)
+          echo "Dockerfile=$d Makefile=$m"; [ -n "$d" ] && [ "$d" = "$m" ]
+      - id: meta
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          tag="tools-$(cat Dockerfile | sha256sum | cut -c1-12)"
+          echo "image=ghcr.io/${repo}/dv-tools" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR (main only)
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build tools stage
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: tools
+          load: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=tools
+          cache-to: type=gha,mode=max,scope=tools
+      - name: Smoke - SV-UVM replay inside the image (what Railway's UVM sweep runs)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
+            bash -c 'echo "UVM_VERILATOR=$UVM_VERILATOR UVM_HOME=$UVM_HOME"; "$UVM_VERILATOR" --version && make uvm-sv-replay'
+      - name: Push tools-<hash> + tools-main (main / manual only)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          img="${{ steps.meta.outputs.image }}"
+          docker push "$img:${{ steps.meta.outputs.tag }}"
+          docker tag "$img:${{ steps.meta.outputs.tag }}" "$img:tools-main"
+          docker push "$img:tools-main"
+          echo "published $img:${{ steps.meta.outputs.tag }} and :tools-main" >> "$GITHUB_STEP_SUMMARY"

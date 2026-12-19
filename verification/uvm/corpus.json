@@ -1,0 +1,50 @@
+[
+ {
+  "id": "base0001",
+  "kind": "baseline-anchor",
+  "config": "rand-n200",
+  "seed": 1,
+  "ntrans": 200,
+  "signature": "",
+  "sig": "3c6cbe0e20509372",
+  "fixed": true,
+  "note": "Known-good seed pinned as a regression anchor (not a bug repro). uvm-sv-replay gates on it: it must PASS and reproduce its pinned run signature (UVM SIG), so a change that alters behaviour or breaks determinism goes red. sig 3c6cbe0e20509372 is from CI run 50515003592 (uvm-sv-det).",
+  "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
+ },
+ {
+  "id": "base0002",
+  "kind": "baseline-anchor",
+  "config": "rand-n200",
+  "seed": 42,
+  "ntrans": 200,
+  "signature": "",
+  "sig": "7f33c0182cc95e97",
+  "fixed": true,
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
+  "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
+ },
+ {
+  "id": "base0003",
+  "kind": "baseline-anchor",
+  "config": "rand-n200",
+  "seed": 100,
+  "ntrans": 200,
+  "signature": "",
+  "sig": "127699e51ebb2e36",
+  "fixed": true,
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
+  "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
+ },
+ {
+  "id": "base0004",
+  "kind": "baseline-anchor",
+  "config": "rand-n200",
+  "seed": 999,
+  "ntrans": 200,
+  "signature": "",
+  "sig": "ae5338f9c07b10b5",
+  "fixed": true,
+  "note": "Known-good regression anchor. sig pinned from CI run 50518679474 (ubuntu-latest) and reproduced identically inside the tools image (tools-image run 50518679469).",
+  "fixed_by": "swarm/2026-12-19-uvm-rr (baseline)"
+ }
+]
