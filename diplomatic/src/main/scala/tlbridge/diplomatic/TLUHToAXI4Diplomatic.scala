@@ -139,7 +139,7 @@ class TLUHToAXI4Diplomatic(val bp: BridgeParams = BridgeParams())(implicit p: Pa
       in.d.bits.echo      := DontCare
 
       // ---- AXI AW / AR (bridge -> out) ----
-      def addr(o: freechips.rocketchip.amba.axi4.AXI4BundleARW, b: tlbridge.AxiAddr): Unit = {
+      def addr(o: freechips.rocketchip.amba.axi4.AXI4BundleA, b: tlbridge.AxiAddr): Unit = {
         o.id    := fit(b.id, o.id.getWidth)
         o.addr  := fit(b.addr, o.addr.getWidth)
         o.len   := fit(b.len, o.len.getWidth)
