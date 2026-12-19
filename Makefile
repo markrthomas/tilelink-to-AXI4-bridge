@@ -205,6 +205,9 @@ help:
 	@echo "  cocotb        pyuvm directed tests on Icarus (cocotb/; alias: pyuvm, test)"
 	@echo "  uvm           same pyuvm tests on the Verilator backend (uvm tier; WAVE=1 for VCD)"
 	@echo "  uvm-rand      N seeded-random TL txns on the Verilator UVM TB: make uvm-rand SEED=7 N=200"
+	@echo "  uvm-sv-lint   SV-UVM env (verification/uvm/): Verilator elaborates UVM+DUT+TB (fast)"
+	@echo "  uvm-sv        SV-UVM directed smoke (Accellera uvm-core, --binary; heavy first build)"
+	@echo "  uvm-sv-rand   SV-UVM seeded-random run: make uvm-sv-rand SEED=7 N=200"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -501,12 +504,24 @@ uvm-rand: $(SV)
 	$(MAKE) -C cocotb SIM=verilator MODULE=test_random \
 		$(if $(SEED),UVM_RAND_SEED=$(SEED)) $(if $(N),UVM_RAND_N=$(N))
 
+# uvm-sv — SystemVerilog-UVM env (Accellera uvm-core on Verilator --binary),
+# the same scoreboard as the pyuvm TB.  `uvm-sv-lint` is the quick structural
+# check; the full build compiles verilated UVM C++ (heavy, best in CI/Railway).
+.PHONY: uvm-sv uvm-sv-lint uvm-sv-rand
+uvm-sv-lint: $(SV)
+	$(MAKE) -C verification/uvm lint
+uvm-sv: $(SV)
+	$(MAKE) -C verification/uvm smoke
+uvm-sv-rand: $(SV)
+	$(MAKE) -C verification/uvm rand $(if $(SEED),SEED=$(SEED)) $(if $(N),N=$(N))
+
 ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 
 clean:
 	rm -rf $(GEN_DIR) $(BUILD_DIR) $(ULITE_BUILD) $(UC_BUILD) $(CHI_BUILD) $(COV_DIR) $(CHI_COV_DIR) sim.vcd sim_ulite.vcd sim_uc.vcd sim_chi.vcd $(COV_INFO) $(CHI_COV_INFO) coverage_html target project/target project/project
 	$(MAKE) -C verification/formal clean
 	rm -rf cocotb/sim_build cocotb/sim_build_ulite cocotb/sim_build_uc cocotb/sim_build_chi cocotb/sim_build_verilator cocotb/__pycache__ cocotb/tb/__pycache__ cocotb/results.xml cocotb/*.vcd
+	$(MAKE) -C verification/uvm clean
 	rm -rf $(RR_DIR)/runs
 
 # ---- Random regression (test/random/README.md) --------------------------------

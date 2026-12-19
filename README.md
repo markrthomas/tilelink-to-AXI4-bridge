@@ -287,7 +287,8 @@ arbitrated acquire/release-first.  See
 | Lint — TL-C → CHI | `make lint-chi` — 0 warnings |
 | Coverage — TL-C → CHI | `make coverage-chi` — 80.3% line (remainder is unused CHI Issue-E sideband ports — see `doc/ASSERTIONS.md` §9.7) |
 | Formal — TL-C → CHI | `make formal-chi` — BMC depth 30, F-CHI-1..11 + 19 cover goals across all four engines |
-| pyuvm — TL-UH | `make cocotb` (alias `make pyuvm`) — 9 directed pyuvm tests on Icarus (`cocotb/test_bridge.py` + `cocotb/tb/tl_uh.py`: driver + AXI responder + independent scoreboard; incl. atomic add/xor/swap) |
+| pyuvm — TL-UH | `make cocotb` (alias `make pyuvm`) — 9 directed pyuvm tests on Icarus (`cocotb/test_bridge.py` + `cocotb/tb/tl_uh.py`: driver + AXI responder + independent scoreboard; incl. atomic add/xor/swap). `make uvm` runs the same TB on Verilator; `make uvm-rand SEED=.. N=..` sweeps seeded-random TL txns through the same scoreboard. |
+| SV-UVM — TL-UH | `make uvm-sv` / `uvm-sv-rand` / `uvm-sv-lint` — SystemVerilog-UVM port of the pyuvm TB (Accellera uvm-core on Verilator), same scoreboard. `verification/uvm/`; full `--binary` build is a CI/Railway step — see `doc/UVM_SV_HANDOFF.md`. |
 | Cocotb — TL-UL → AXI4-Lite | `make cocotb-ulite` — 5 directed tests on Icarus (`cocotb/test_ulite.py`: aligned put/get, byte lanes, half-word, partial put, hint) |
 | Cocotb — TL-UC → AXI4 | `make cocotb-uc` — 6 directed tests on Icarus (`cocotb/test_uc.py`: AcquireBlock NtoT/NtoB, AcquirePerm, Release, ReleaseData, TL-UH carry-over) |
 | Cocotb — TL-C → CHI | `make cocotb-chi` — 4 directed tests on Icarus (`cocotb/test_chi.py`) |
