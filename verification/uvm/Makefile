@@ -23,7 +23,8 @@
 # UVM_HOME: path to uvm-core/src; if unset, uvm-core is cloned at UVM_REF into
 # ./uvm-core (git-ignored).
 # ============================================================================
-VERILATOR ?= verilator
+# UVM_VERILATOR (set in the Docker image) = a UVM-capable Verilator kept off PATH.
+VERILATOR ?= $(or $(UVM_VERILATOR),verilator)
 UVM_REPO  ?= https://github.com/accellera-official/uvm-core
 UVM_REF   ?= 78c06547a2a0a29b3dc9dcafae62b75b2ff61544
 UVM_HOME  ?= $(abspath uvm-core/src)
@@ -105,4 +106,4 @@ teeth: $(MUT_RTL) $(UVM_HOME)/uvm_pkg.sv $(TB_SRCS)
 	@echo "teeth: OK - WSTRB=0 mutant caught by the scoreboard:"; grep -m3 -E 'UVM_ERROR.*\[SB\]' logs/uvm_teeth.log
 
 clean:
-	rm -rf obj_dir obj_dir_mut $(MUT_DIR) logs build.log build_mut.log
+	rm -rf obj_dir obj_dir_mut $(MUT_DIR) logs build.log build_mut.log runs

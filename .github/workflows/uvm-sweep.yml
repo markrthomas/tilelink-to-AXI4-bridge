@@ -1,0 +1,111 @@
+name: uvm-sweep
+
+# Broad SV-UVM random sweep (doc/UVM_SV_HANDOFF.md step C) - ON DEMAND only, not
+# on the gate: Actions -> uvm-sweep -> Run workflow, or the `uvm-sweep` label on
+# a PR.  CI's `uvm` job keeps a fixed small seed set + the corpus replay; this
+# is the wide sweep (default seeds 1..500) for when Railway isn't the place to
+# run it.  Same runner contract as Railway's Swarm B (verification/uvm/uvm_rr.py):
+# results.jsonl + triage.json are uploaded; the job fails iff any seed FAILs.
+#
+# Also proves the triage path has teeth: the WSTRB=0 mutant (make uvm-sv-teeth)
+# is swept over 20 seeds: it must be detected, every FAIL must be a scoreboard
+# mismatch, and triage must collapse them into clusters with a repro.
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed_base: { description: "first seed", default: "1" }
+      n:         { description: "number of seeds", default: "500" }
+      ntrans:    { description: "TL transactions per seed", default: "200" }
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize]
+
+jobs:
+  sweep:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'uvm-sweep')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SEED_BASE: ${{ inputs.seed_base || '1' }}
+      N: ${{ inputs.n || '500' }}
+      NTRANS: ${{ inputs.ntrans || '200' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/uvm-toolchain
+        with:
+          verilator-ref: v5.050
+      - name: Build (make uvm-sv-rr-build)
+        run: make uvm-sv-rr-build
+      - name: Sweep seeds ${{ env.SEED_BASE }}.. (N=${{ env.N }}, ${{ env.NTRANS }} txns each)
+        id: sweep
+        continue-on-error: true
+        run: |
+          python3 verification/uvm/uvm_rr.py run --n "$N" --jobs "$(nproc)" --ntrans "$NTRANS" \
+            --seed-base "$SEED_BASE" --out verification/uvm/runs/sweep
+      - name: Triage the sweep
+        if: always()
+        run: python3 verification/uvm/uvm_rr.py triage verification/uvm/runs/sweep
+      - name: Determinism spot-check (first 5 seeds rerun -> identical UVM SIG)
+        run: |
+          python3 verification/uvm/uvm_rr.py run --n 5 --jobs 4 --ntrans "$NTRANS" \
+            --seed-base "$SEED_BASE" --out verification/uvm/runs/rerun || true
+          python3 - <<'PY'
+          import json
+          ld = lambda d: {r["seed"]: r["sig"] for r in map(json.loads, open(f"verification/uvm/runs/{d}/results.jsonl"))}
+          a, b = ld("sweep"), ld("rerun")
+          bad = [s for s in b if not b[s] or a.get(s) != b[s]]
+          for s in sorted(b): print(f"seed {s}: sweep {a.get(s)}  rerun {b[s]}")
+          raise SystemExit(f"determinism FAIL for seeds {bad}" if bad else 0)
+          PY
+      - name: Triage teeth (WSTRB=0 mutant swept: detected, scoreboard-only, clustered)
+        run: |
+          make uvm-sv-teeth
+          UVM_RR_BIN="$PWD/verification/uvm/obj_dir_mut/Vtb_uvm_top" python3 verification/uvm/uvm_rr.py run \
+            --n 20 --jobs 4 --ntrans "$NTRANS" --seed-base "$SEED_BASE" --out verification/uvm/runs/mutant || true
+          python3 verification/uvm/uvm_rr.py triage verification/uvm/runs/mutant
+          python3 - <<'PY'
+          import json
+          t = json.load(open("verification/uvm/runs/mutant/triage.json"))
+          # A mutant seed may legitimately pass if none of its reads hit an address it wrote, so
+          # require detection (>=1 FAIL), not 20/20; every FAIL must be a scoreboard mismatch.
+          assert t["jobs"] == 20 and t["failing"] >= 1, f"mutant undetected: {t['failing']}/{t['jobs']} seeds FAILed"
+          assert all(c["signature"].startswith("SB:") for c in t["clusters"]), "mutant failures are not scoreboard errors"
+          print(f"teeth OK: {t['failing']}/20 mutant seeds FAIL, in {len(t['clusters'])} scoreboard cluster(s)")
+          PY
+      - name: Save ccache
+        if: always() && env.CCACHE_KEY != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ env.CCACHE_KEY }}-sweep
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### uvm-sweep: seeds $SEED_BASE..$((SEED_BASE + N - 1)), $NTRANS txns each"
+            echo '```'
+            python3 verification/uvm/uvm_rr.py triage verification/uvm/runs/sweep 2>&1 || true
+            python3 - <<'PY' || true
+          import json
+          rs = [json.loads(l) for l in open("verification/uvm/runs/sweep/results.jsonl")]
+          sig = [r["sig"] for r in rs if r["sig"]]
+          print(f"distinct run signatures: {len(set(sig))} / {len(sig)} runs")
+          PY
+            if [ -f verification/uvm/runs/mutant/triage.json ]; then python3 verification/uvm/uvm_rr.py triage verification/uvm/runs/mutant; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: uvm-sweep-${{ env.SEED_BASE }}-${{ env.N }}
+          path: |
+            verification/uvm/runs/*/results.jsonl
+            verification/uvm/runs/*/triage.json
+            verification/uvm/runs/mutant/j0000*/run.log
+          if-no-files-found: warn
+      - name: Verdict (fail iff any sweep seed FAILed)
+        if: steps.sweep.outcome != 'success'
+        run: |
+          echo "sweep had failing seeds - see triage above / the uploaded triage.json"
+          exit 1

@@ -210,6 +210,10 @@ help:
 	@echo "  uvm-sv-rand   SV-UVM seeded-random run: make uvm-sv-rand SEED=7 N=200"
 	@echo "  uvm-sv-det    SV-UVM determinism: same seed twice -> identical UVM SIG, SEED2 differs"
 	@echo "  uvm-sv-teeth  SV-UVM mutation proof: WSTRB=0 copy of the RTL must FAIL the scoreboard"
+	@echo "  uvm-sv-rr     SV-UVM random sweep: make uvm-sv-rr N=<jobs> JOBS=<par> [SEED=<base>] [NTRANS=200]"
+	@echo "  uvm-sv-rr-triage  cluster a sweep's failures: make uvm-sv-rr-triage RUN=verification/uvm/runs/<ts>"
+	@echo "  uvm-sv-replay rerun verification/uvm/corpus.json (gates on fixed entries + their pinned UVM SIG)"
+	@echo "  swarm-uvm-rr  Swarm B (random regression) on the SV-UVM sweep (docker/uvm-rr-swarm-task.md)"
 	@echo "  wave          run sim then open sim.vcd in GTKWave with the"
 	@echo "                curated verification/waves/tluhtoaxi4.gtkw layout"
 	@echo "  wave-formal   open the formal cover witness in GTKWave"
@@ -496,14 +500,16 @@ pyuvm test: cocotb
 
 # uvm — DV_STANDARDS 'uvm' tier: the same pyuvm TB on the Verilator backend
 # (faster, the base for seeded random UVM runs).  `make uvm WAVE=1` dumps a VCD.
+# In the Docker image the UVM-capable Verilator is off PATH (UVM_VERILATOR); put it first for these.
+UVM_PATH := $(if $(UVM_VERILATOR),PATH="$(dir $(UVM_VERILATOR)):$$PATH")
 uvm: $(SV)
-	$(MAKE) -C cocotb SIM=verilator
+	$(UVM_PATH) $(MAKE) -C cocotb SIM=verilator
 
 # uvm-rand — N seeded-random TL transactions on the Verilator UVM TB, checked
 # by the same scoreboard.  Deterministic per seed: `make uvm-rand SEED=7 N=200`.
 .PHONY: uvm-rand
 uvm-rand: $(SV)
-	$(MAKE) -C cocotb SIM=verilator MODULE=test_random \
+	$(UVM_PATH) $(MAKE) -C cocotb SIM=verilator MODULE=test_random \
 		$(if $(SEED),UVM_RAND_SEED=$(SEED)) $(if $(N),UVM_RAND_N=$(N))
 
 # uvm-sv — SystemVerilog-UVM env (Accellera uvm-core on Verilator --binary),
@@ -520,6 +526,29 @@ uvm-sv-det: $(SV)
 	$(MAKE) -C verification/uvm det $(if $(SEED),SEED=$(SEED)) $(if $(SEED2),SEED2=$(SEED2)) $(if $(N),N=$(N))
 uvm-sv-teeth: $(SV)
 	$(MAKE) -C verification/uvm teeth
+
+# SV-UVM random regression (doc/UVM_SV_HANDOFF.md step C): the rr.py contract on
+# the SV-UVM front end - one JSONL line per (seed, ntrans) job, triage clusters by
+# the first scoreboard error, corpus replay gates on fixed entries and on their
+# pinned run signature (determinism).  Driven by Swarm B with docker/uvm-swarm-task.md.
+UVM_RR := python3 verification/uvm/uvm_rr.py
+.PHONY: uvm-sv-rr-build uvm-sv-rr uvm-sv-rr-triage uvm-sv-replay
+uvm-sv-rr-build: $(SV)
+	$(UVM_RR) build
+uvm-sv-rr: uvm-sv-rr-build
+	$(UVM_RR) run --n $(or $(N),20) --jobs $(or $(JOBS),4) --ntrans $(or $(NTRANS),200) $(if $(SEED),--seed-base $(SEED))
+uvm-sv-rr-triage:
+	@test -n "$(RUN)" || { echo "usage: make uvm-sv-rr-triage RUN=verification/uvm/runs/<timestamp>"; exit 2; }
+	$(UVM_RR) triage $(RUN)
+uvm-sv-replay: uvm-sv-rr-build
+	$(UVM_RR) replay
+
+# Swarm B on the SV-UVM sweep (docker/uvm-rr-swarm-task.md; the kit's swarm.sh runs
+# *rr-swarm-task* files as rr-manager).  Railway swarm service start command:
+#   docker/entrypoint.sh swarm --task docker/uvm-rr-swarm-task.md
+.PHONY: swarm-uvm-rr
+swarm-uvm-rr:
+	docker/swarm.sh --task docker/uvm-rr-swarm-task.md $(if $(MODEL),--model $(MODEL))
 
 ci: regress coverage coverage-chi formal formal-ulite formal-uc formal-chi cocotb cocotb-ulite cocotb-uc cocotb-chi rr-replay
 

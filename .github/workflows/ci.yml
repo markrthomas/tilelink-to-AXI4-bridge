@@ -153,62 +153,11 @@ jobs:
     needs: regress
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    env:
-      VERILATOR_REF: v5.050
-      CCACHE_DIR: /home/runner/.ccache
-      CCACHE_MAXSIZE: 3G
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/uvm-toolchain
         with:
-          java-version: '17'
-          distribution: temurin
-          cache: sbt   # cache ~/.sbt, ~/.ivy2/cache, ~/.cache/coursier so the sbt launcher + deps come from cache, not a fresh Maven hit (guards against upstream HTTP 429)
-      - uses: sbt/setup-sbt@v1
-      - name: Build deps (ccache + Verilator build prerequisites) + cocotb/pyuvm
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ccache autoconf flex bison help2man libfl-dev zlib1g-dev perl
-          python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-          echo "UVM_REF=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)" >> $GITHUB_ENV
-      - name: Restore Verilator ${{ env.VERILATOR_REF }}
-        id: vcache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/verilator-${{ env.VERILATOR_REF }}
-          key: verilator-${{ env.VERILATOR_REF }}-${{ runner.os }}-${{ runner.arch }}-ccache
-      - name: Build Verilator ${{ env.VERILATOR_REF }} from source (cache miss only)
-        if: steps.vcache.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 -b "$VERILATOR_REF" https://github.com/verilator/verilator /tmp/verilator
-          cd /tmp/verilator && autoconf && ./configure --prefix="$HOME/verilator-$VERILATOR_REF"
-          make -j"$(nproc)" && make install
-      # Save explicitly (not via the post step) so a later failing step in this
-      # job doesn't throw away the ~7 min from-source build.
-      - name: Save Verilator ${{ env.VERILATOR_REF }}
-        if: steps.vcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/verilator-${{ env.VERILATOR_REF }}
-          key: ${{ steps.vcache.outputs.cache-primary-key }}
-      - name: Verilator on PATH
-        run: |
-          echo "$HOME/verilator-$VERILATOR_REF/bin" >> $GITHUB_PATH
-          "$HOME/verilator-$VERILATOR_REF/bin/verilator" --version
-          grep -n '^OBJCACHE' "$HOME/verilator-$VERILATOR_REF/share/verilator/include/verilated.mk" || true
-      - name: Restore uvm-core (pinned UVM_REF)
-        uses: actions/cache@v4
-        with:
-          path: verification/uvm/uvm-core
-          key: uvm-core-${{ env.UVM_REF }}
-      - name: Restore ccache (verilated UVM C++)
-        id: ccache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-uvm-${{ env.VERILATOR_REF }}-${{ github.sha }}
-          restore-keys: ccache-uvm-${{ env.VERILATOR_REF }}-
+          verilator-ref: v5.050
       - name: pyuvm on Verilator (make uvm)
         run: make uvm
       - name: pyuvm seeded random (make uvm-rand SEED=1 N=200)
@@ -228,12 +177,16 @@ jobs:
         run: make uvm-sv-det SEED=1 SEED2=2 N=200
       - name: SV-UVM teeth (make uvm-sv-teeth; WSTRB=0 mutant must FAIL the scoreboard)
         run: time make uvm-sv-teeth
+      - name: SV-UVM corpus replay (make uvm-sv-replay; fixed entries + pinned UVM SIG)
+        run: make uvm-sv-replay
+      - name: SV-UVM short random sweep (make uvm-sv-rr N=20 SEED=1000; broad sweeps are uvm-sweep / Railway)
+        run: make uvm-sv-rr N=20 JOBS=4 SEED=1000
       - name: Save ccache (also on failure)
-        if: always() && steps.ccache.outcome == 'success'
+        if: always() && env.CCACHE_KEY != ''
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          key: ${{ env.CCACHE_KEY }}
       - name: Job summary
         if: always()
         run: |

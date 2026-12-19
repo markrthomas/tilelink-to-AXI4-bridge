@@ -1,0 +1,71 @@
+# UVM toolchain for the `uvm` CI job and the uvm-sweep workflow: JDK + sbt
+# (make elab), cocotb/pyuvm, a UVM-capable Verilator built from source and
+# cached (SEPARATE from the 5.047 OSS CAD Suite pins the formal/chi jobs use),
+# the pinned Accellera uvm-core, and a restored ccache for the verilated UVM C++.
+# Exports CCACHE_DIR / CCACHE_KEY / UVM_REF to the job; the job saves ccache
+# itself (`actions/cache/save` with key ${{ env.CCACHE_KEY }}, if: always()).
+name: uvm-toolchain
+description: JDK/sbt + cocotb/pyuvm + cached Verilator (from source) + uvm-core + ccache
+inputs:
+  verilator-ref:
+    description: Verilator git tag
+    default: v5.050
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        java-version: '17'
+        distribution: temurin
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+    - name: Build deps (ccache + Verilator prerequisites) + cocotb/pyuvm
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ccache autoconf flex bison help2man libfl-dev zlib1g-dev perl
+        python3 -m pip install --user 'cocotb==1.9.2' 'pyuvm==4.0.1'
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        {
+          echo "VERILATOR_REF=${{ inputs.verilator-ref }}"
+          echo "UVM_REF=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)"
+          echo "CCACHE_DIR=$HOME/.ccache"
+          echo "CCACHE_MAXSIZE=3G"
+          echo "CCACHE_KEY=ccache-uvm-${{ inputs.verilator-ref }}-${{ github.sha }}"
+        } >> "$GITHUB_ENV"
+    - name: Restore Verilator ${{ inputs.verilator-ref }}
+      id: vcache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/verilator-${{ inputs.verilator-ref }}
+        key: verilator-${{ inputs.verilator-ref }}-${{ runner.os }}-${{ runner.arch }}-ccache
+    - name: Build Verilator ${{ inputs.verilator-ref }} from source (cache miss only)
+      if: steps.vcache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        git clone --depth 1 -b "${{ inputs.verilator-ref }}" https://github.com/verilator/verilator /tmp/verilator
+        cd /tmp/verilator && autoconf && ./configure --prefix="$HOME/verilator-${{ inputs.verilator-ref }}"
+        make -j"$(nproc)" && make install
+    # Saved explicitly, right away, so a later failing step doesn't lose the ~7 min build.
+    - name: Save Verilator ${{ inputs.verilator-ref }}
+      if: steps.vcache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/verilator-${{ inputs.verilator-ref }}
+        key: ${{ steps.vcache.outputs.cache-primary-key }}
+    - name: Verilator on PATH
+      shell: bash
+      run: |
+        echo "$HOME/verilator-${{ inputs.verilator-ref }}/bin" >> "$GITHUB_PATH"
+        "$HOME/verilator-${{ inputs.verilator-ref }}/bin/verilator" --version
+    - name: Restore uvm-core (pinned UVM_REF)
+      uses: actions/cache@v4
+      with:
+        path: verification/uvm/uvm-core
+        key: uvm-core-${{ env.UVM_REF }}
+    - name: Restore ccache (verilated UVM C++)
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ${{ env.CCACHE_KEY }}
+        restore-keys: ccache-uvm-${{ inputs.verilator-ref }}-
