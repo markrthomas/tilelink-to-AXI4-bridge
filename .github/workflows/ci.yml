@@ -78,6 +78,48 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: cocotb directed tests (make cocotb)
         run: make cocotb
+      # rocket-chip Diplomacy wrapper (diplomatic/): elaborate TLUHToAXI4Diplomatic in
+      # rocket-chip's TL->AXI4 fuzz harness and run it on Verilator - rocket-chip's
+      # TLFuzzer drives the bridge, its TLRAMModel + TLMonitors check it - then prove
+      # the harness catches the WSTRB=0 mutant.  rocket-chip (pinned) is compiled
+      # from source on Chisel 6.7.0; the checkout and sbt outputs are cached.
+      - name: Install Verilator (diplomatic fuzz harness)
+        run: sudo apt-get install -y verilator && verilator --version
+      - name: Restore rocket-chip checkout + diplomatic sbt build
+        id: dipcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            diplomatic/third_party/rocket-chip
+            diplomatic/target
+            diplomatic/project/target
+          key: dip-${{ hashFiles('Makefile', 'diplomatic/build.sbt') }}-${{ hashFiles('diplomatic/src/**', 'src/main/scala/tlbridge/Bundles.scala') }}
+          restore-keys: |
+            dip-${{ hashFiles('Makefile', 'diplomatic/build.sbt') }}-
+      - name: Diplomacy - elaborate wrapper + fuzz harness (make dip-elab)
+        run: time make dip-elab
+      - name: Save rocket-chip checkout + diplomatic sbt build
+        if: always() && steps.dipcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            diplomatic/third_party/rocket-chip
+            diplomatic/target
+            diplomatic/project/target
+          key: ${{ steps.dipcache.outputs.cache-primary-key }}
+      - name: Diplomacy - rocket-chip TLFuzzer/TLRAMModel vs the bridge, seeds 1-5 (make dip-sweep)
+        run: time make dip-sweep DIP_SEEDS="1 2 3 4 5"
+      - name: Diplomacy - mutation teeth (make dip-teeth)
+        run: make dip-teeth
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: diplomatic
+          path: |
+            generated/diplomatic/
+            build_dip/logs/
+            build_dip/build*.log
+          if-no-files-found: warn
 
   formal:
     needs: regress
