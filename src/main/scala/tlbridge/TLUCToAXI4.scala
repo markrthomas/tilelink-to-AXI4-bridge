@@ -147,28 +147,8 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val aCanAcceptA = (aState === sAIdle)
 
   // ALU
-  val op1 = aOldData
-  val op2 = aData
-  val op1s = op1.asSInt
-  val op2s = op2.asSInt
-  val aluOut = WireDefault(0.U(p.dataBits.W))
-
-  when(aOpcode === TLOpcode.ArithmeticData) {
-    switch(aParam) {
-      is(0.U) { aluOut := Mux(op1s < op2s, op1, op2) }
-      is(1.U) { aluOut := Mux(op1s > op2s, op1, op2) }
-      is(2.U) { aluOut := Mux(op1 < op2, op1, op2) }
-      is(3.U) { aluOut := Mux(op1 > op2, op1, op2) }
-      is(4.U) { aluOut := op1 + op2 }
-    }
-  }.otherwise {
-    switch(aParam) {
-      is(0.U) { aluOut := op1 ^ op2 }
-      is(1.U) { aluOut := op1 | op2 }
-      is(2.U) { aluOut := op1 & op2 }
-      is(3.U) { aluOut := op2 }
-    }
-  }
+  // Width-correct at the operand's own size and lane (see AtomicALU.scala)
+  val aluOut = AtomicALU(p, aOpcode === TLOpcode.ArithmeticData, aParam, aSize, aAddr, aOldData, aData)
 
   // ======================================================================
   // LOCAL ERROR SLOT
@@ -513,7 +493,12 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   val wBValid   = io.axi.b.valid && (io.axi.b.bits.id === wSource.pad(p.idBits))
   val rRValid   = io.axi.r.valid && (io.axi.r.bits.id === rSource.pad(p.idBits))
   val acqRValid = io.axi.r.valid && (io.axi.r.bits.id === acqSource.pad(p.idBits))
-  val aRValid   = io.axi.r.valid && (io.axi.r.bits.id === aSource.pad(p.idBits))
+  val aRValid   = io.axi.r.valid && (io.axi.r.bits.id === aSource.pad(p.idBits)) &&
+                  // TileLink frees a source at the FIRST D beat (rocket-chip TLFuzzer/TLMonitor),
+                  // so an atomic may reuse the source of a Get whose burst is still streaming:
+                  // both ARs carry the same AXI id. AXI returns same-id reads in order, so while
+                  // the read engine still expects beats for this id they are the read engine's.
+                  !(rState === sRResp && rSource === aSource)
   val aBValid   = io.axi.b.valid && (io.axi.b.bits.id === aSource.pad(p.idBits))
   val relBValid = io.axi.b.valid && (io.axi.b.bits.id === relSource.pad(p.idBits))
 
@@ -562,14 +547,15 @@ class TLUCToAXI4(val p: BridgeParams = BridgeParams()) extends Module {
   io.axi.b.ready := (aState === sABresp && aBValid)
   io.axi.r.ready := (aState === sARead && aRValid)
 
-  when(aState === sARead && io.axi.r.fire) {
+  // Only the atomic's own beat/response (id == aSource) - same fix as TLUHToAXI4.
+  when(aState === sARead && io.axi.r.fire && aRValid) {
     aOldData  := io.axi.r.bits.data
     aRespErr  := io.axi.r.bits.resp(1)
     aRCorrupt := io.axi.r.bits.resp(1)
     when(io.axi.r.bits.resp(1)) { aState := sAResp }
     .otherwise                  { aState := sAAW   }
   }
-  when(aState === sABresp && io.axi.b.fire) {
+  when(aState === sABresp && io.axi.b.fire && aBValid) {
     when(io.axi.b.bits.resp(1)) { aRespErr := true.B }
     aState := sAResp
   }
