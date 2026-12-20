@@ -21,7 +21,6 @@ the sweep partitions source ids by engine family and uses disjoint read/write ad
 transactions share a source id or alias an address. All seeds 1-500 PASS; corpus `rr0001-4` gate it. See
 `test/random/README.md`.
 
-<!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## UVM tier (`verification/uvm/`, `cocotb/` on Verilator)
 SV-UVM env (Accellera uvm-core on Verilator **5.050** from source - apt Verilator can't compile uvm-core; the
 formal/chi 5.047 pins stay separate). In the Docker image the UVM Verilator is `UVM_VERILATOR` (off PATH) and uvm-core
@@ -40,6 +39,7 @@ A claude.ai session working via GitHub (no local sim; CI is the simulator): star
 TB-side; the RTL stays assertion-free); `dip-teeth` = WSTRB=0 mutant; all in CI's `cocotb` job. It found three
 atomic-engine bugs (fixed in #50). Details: `diplomatic/README.md`.
 
+<!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## Agent swarms, run targets and tokens (swarm-kit)
 
 This repo carries the shared **DV swarm kit** (`markrthomas/dv-swarm-kit`, version in `.claude/swarm-kit.version`).
