@@ -38,7 +38,9 @@ ARG SBT_VERSION=1.10.5
 ARG YICES_VERSION=2.6.5
 ARG SBY_REF=79fc9eddca5e33a28cc2f2cd19c9825efd9a7255   # SymbiYosys main as of 2026-11-10, pinned
 ARG COCOTB_VERSION=1.9.2
-ARG OSS_CAD_SUITE_DATE=2026-04-13   # = the setup-oss-cad-suite `version:` pin in .github/workflows/ci.yml; keep in step
+# OSS CAD Suite build for Yosys: must equal the setup-oss-cad-suite `version:` pin in .github/workflows/ci.yml
+# (tools-image.yml checks it)
+ARG OSS_CAD_SUITE_DATE=2026-04-13
 ARG PYUVM_VERSION=4.0.1
 
 ENV DEBIAN_FRONTEND=noninteractive
