@@ -3,8 +3,9 @@
 # DV toolchain image for tilelink-to-axi4-bridge (Chisel 7 -> SystemVerilog, then Verilator / Icarus / cocotb /
 # SymbiYosys).  Added 2026-10-31 for the shared dv-swarm-kit; mirrors .github/workflows/ci.yml:
 #   JDK 17 + sbt (elab)   apt verilator + iverilog + lcov (sim, coverage)   cocotb 1.9.2 + pyuvm 4.0.1 (cocotb)
-#   yosys (apt; formal uses the built-in `read -sv`) + SymbiYosys + yices (`smtbmc yices`)
-# CI installs OSS CAD Suite for formal; this image uses apt yosys + from-source sby + prebuilt yices instead.
+#   yosys from the OSS CAD Suite build CI pins (formal uses the built-in `read -sv`) + SymbiYosys + yices
+#   (`smtbmc yices`).  apt's Yosys 0.33 cannot parse the packed 2-D arrays Chisel 7 emits ("syntax error,
+#   unexpected '['" on the first Railway run, 2026-12-21), so only Yosys comes from the suite; the other tools stay apt.
 # The first `make elab` downloads Chisel/firtool via sbt (network needed once per container).
 #
 # Stages: tools = toolchain only (CI-style, devcontainer target); full (last) = tools + this repo + the
@@ -37,6 +38,7 @@ ARG SBT_VERSION=1.10.5
 ARG YICES_VERSION=2.6.5
 ARG SBY_REF=79fc9eddca5e33a28cc2f2cd19c9825efd9a7255   # SymbiYosys main as of 2026-11-10, pinned
 ARG COCOTB_VERSION=1.9.2
+ARG OSS_CAD_SUITE_DATE=2026-04-13   # = the setup-oss-cad-suite `version:` pin in .github/workflows/ci.yml; keep in step
 ARG PYUVM_VERSION=4.0.1
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -46,7 +48,7 @@ ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONIOENCODING=UTF-8 PYTHONUTF8=1 PYTHONUNBUFF
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git make g++ xz-utils \
         openjdk-17-jdk-headless \
-        verilator iverilog lcov yosys \
+        verilator iverilog lcov \
         python3 python3-dev python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
@@ -65,6 +67,15 @@ RUN python3 -m venv "$VIRTUAL_ENV"
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir "cocotb==${COCOTB_VERSION}" "pyuvm==${PYUVM_VERSION}" click
+
+# Yosys from the OSS CAD Suite (only Yosys: exec wrappers on PATH - its launchers find their libs relative to their
+# own path, so symlinks don't work - and the suite's bin/ stays off PATH, so verilator/iverilog/python stay as above).
+RUN d="${OSS_CAD_SUITE_DATE}" \
+    && curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${d}/oss-cad-suite-linux-x64-$(echo "$d" | tr -d -).tgz" \
+         | tar -xz -C /opt \
+    && for t in yosys yosys-abc yosys-config yosys-filterlib yosys-smtbmc yosys-witness; do \
+         printf '#!/bin/sh\nexec /opt/oss-cad-suite/bin/%s "$@"\n' "$t" > "/usr/local/bin/$t" && chmod +x "/usr/local/bin/$t"; \
+       done
 
 # SymbiYosys (pure Python)
 RUN git clone https://github.com/YosysHQ/sby /tmp/sby && git -C /tmp/sby checkout "${SBY_REF}" \
