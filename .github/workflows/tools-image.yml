@@ -39,6 +39,11 @@ jobs:
         run: |
           d=$(sed -n 's/^ARG UVM_REF=//p' Dockerfile); m=$(sed -n 's/^UVM_REF *?= *//p' verification/uvm/Makefile)
           echo "Dockerfile=$d Makefile=$m"; [ -n "$d" ] && [ "$d" = "$m" ]
+      - name: OSS CAD Suite pin in step (Dockerfile ARG OSS_CAD_SUITE_DATE == every ci.yml setup-oss-cad-suite version)
+        run: |
+          d=$(sed -n 's/^ARG OSS_CAD_SUITE_DATE=\([0-9-]*\).*/\1/p' Dockerfile)
+          c=$(grep -A6 'setup-oss-cad-suite' .github/workflows/ci.yml | sed -n "s/^ *version: *'\{0,1\}\([0-9-]*\)'\{0,1\}.*/\1/p" | sort -u)
+          echo "Dockerfile=$d ci.yml=$c"; [ -n "$d" ] && [ "$c" = "$d" ]
       - id: meta
         run: |
           repo="${GITHUB_REPOSITORY,,}"
@@ -67,6 +72,11 @@ jobs:
           docker run --rm -v "$PWD:/work" -w /work \
             "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
             bash -c 'echo "UVM_VERILATOR=$UVM_VERILATOR UVM_HOME=$UVM_HOME"; "$UVM_VERILATOR" --version && make uvm-sv-replay'
+      - name: Smoke - formal inside the image (Railway's make ci runs these with the image's Yosys)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
+            bash -c 'yosys -V && make formal formal-uc formal-chi'
       - name: Push tools-<hash> + tools-main (main / manual only)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
