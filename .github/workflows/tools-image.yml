@@ -20,10 +20,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [Dockerfile, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+    paths: [Dockerfile, docker/Dockerfile.railway, railway.swarm-rr.toml, verification/uvm/Makefile, .github/workflows/tools-image.yml]
   pull_request:
     branches: [main]
-    paths: [Dockerfile, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+    paths: [Dockerfile, docker/Dockerfile.railway, railway.swarm-rr.toml, verification/uvm/Makefile, .github/workflows/tools-image.yml]
 
 permissions:
   contents: read
@@ -77,6 +77,14 @@ jobs:
           docker run --rm -v "$PWD:/work" -w /work \
             "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
             bash -c 'yosys -V && make formal formal-uc formal-chi'
+      - name: Smoke - Railway swarm image (docker/Dockerfile.railway, WITH_CLAUDE=1) on this toolchain
+        run: |
+          # the `default` builder (docker driver) sees the tools image loaded above; the buildx container builder doesn't
+          docker buildx build --builder default --load -f docker/Dockerfile.railway \
+            --build-arg TOOLS_IMAGE="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
+            --build-arg WITH_CLAUDE=1 -t railway-swarm:smoke .
+          docker run --rm --entrypoint bash railway-swarm:smoke -c \
+            'claude --version && gh --version | head -1 && docker/swarm.sh --dry-run --task docker/rr-swarm-task.md'
       - name: Push tools-<hash> + tools-main (main / manual only)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
