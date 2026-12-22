@@ -37,19 +37,25 @@
    "state": "running",
    "step": 2,
    "msg": "rr-build exit 0; make rr N=30 JOBS=4 SEED=7000 running"
+  },
+  {
+   "t": "2026-12-22T18:47:37+00:00",
+   "state": "running",
+   "step": 2,
+   "msg": "result jobs=30 fails=0 clusters=0"
   }
  ],
  "task": "rr runner: make rr-build then make rr N=30 JOBS=4 SEED=7000",
  "steps": 3,
  "step": 2,
- "updated": "2026-12-22T18:47:27+00:00",
+ "updated": "2026-12-22T18:47:37+00:00",
  "branch": "swarm/2026-12-22-1841-rr",
- "sha": "aabf7fe",
+ "sha": "204bce9",
  "blocker": "",
  "results": {
   "jobs": 30,
   "fails": 0,
   "clusters": 0,
-  "note": "run test/random/runs/20261222T181905_873114Z seed_base=1000 wide; replay 14 entries 0 gating failures"
+  "note": "make rr N=30 JOBS=4 SEED=7000, config=wide, run test/random/runs/20261222T184726_828587Z"
  }
 }
