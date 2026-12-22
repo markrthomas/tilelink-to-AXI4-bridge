@@ -48,10 +48,26 @@ orphaned/duplicate responses, final memory vs the reference model, and peak conc
 ### Stimulus backlog (widen the envelope — each needs a TB plusarg, so it is a DUT-adjacent
 ### change and, per `CLAUDE.md`, the owner's call to merge)
 
-- **B1 — job count:** `+njobs=K` to vary `RANDOM_JOBS` (currently fixed at 100) and
-  `ATOMIC_STRESS`, so run length is a knob.
-- **B2 — back-pressure:** `+a_stall_pct` / `+d_stall_pct` to randomise ready-signal
-  back-pressure on the TL A/D channels (the scoreboard already tolerates stalls).
+- **B1 — job count: DONE (2026-12-22).** `+njobs=K` (random-sweep length, default 100, 1–5000)
+  and `+atomic_jobs=M` (atomic stress, default 24, 0–32 = the unique slots at 0x4000).
+- **B2 — back-pressure: DONE (2026-12-22).** `+a_stall_pct=P` holds a *new* A beat back with
+  probability P (valid low; never dropped once up, as TileLink requires - so it also opens gaps
+  between the beats of multi-beat Puts), `+d_stall_pct=P` drops `d_ready` with probability P
+  (replacing the fixed `cyc%9` pattern only when set). P is capped at 90. Stalls draw from their
+  own RNG (`seed ^ 0x5A11`), so a seed's transaction/payload stream is unchanged by them.
+
+  With no knob given the TB is byte-identical to before (no extra RNG draws, no extra output,
+  1x timeouts). With any knob set it prints `Stimulus knobs: ...` and, at the end,
+  `Stimulus knobs applied: ... A held back N cycles, d_ready dropped M cycles`, and **fails** if
+  a set stall knob never bit (a knob with no effect is a broken knob, not coverage). `wait_all`
+  and the sim cycle limit scale with run length and stall rate.
+
+  `rr.py run` now defaults to **`--config wide`**: each job also draws `+njobs` ∈ {50,100,200,400},
+  `+atomic_jobs` ∈ {8,24,32}, `+a_stall_pct` / `+d_stall_pct` ∈ {0,10,30,60}, deterministically
+  from its seed (`random.Random("wide:<seed>")`). `results.jsonl`, `triage.json` and corpus
+  entries record the exact `plusargs`; `repro` and `rr-replay` pass them back.
+  `--config seed-sweep` (or `make rr CONFIG=seed-sweep`) is the original +seed-only sweep.
+  Corpus anchors `wide0001`–`wide0004` (fixed) gate the knob paths in CI's `rr-replay`.
 - **B3 — address envelope:** `+addr_span` to sweep beyond `0x000–0xFFF` (and across the
   AXI error-injection beats deliberately, with matching expectations).
 - **B4 — opcode / size weighting:** `+op_weights`, `+size_max` to bias the mix toward

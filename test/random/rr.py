@@ -21,8 +21,11 @@ Commands (the names the swarm relies on -- keep them):
 The stimulus is the self-checking C++ scoreboard already in test/cpp/tb_main.cpp
 (183 checks/run against the golden reference model). `+seed=N` reseeds its mt19937
 (deterministic per seed -- run one seed twice, the logs are byte-identical). No RTL,
-scoreboard or golden model is touched here: randomising the seed is the whole knob
-today (config "seed-sweep"); README.md lists the stimulus backlog (B1..) for widening it.
+scoreboard or golden model is touched here.  Configs:
+    seed-sweep   +seed only (the original sweep; corpus entries without "plusargs" replay this way)
+    wide         (default) also draws the B1/B2 stimulus knobs per job from the seed:
+                 +njobs (sweep length), +atomic_jobs, +a_stall_pct / +d_stall_pct (TL A/D back-pressure)
+Each result/corpus entry records its exact plusargs, so `repro` replays the identical job.
 """
 import argparse
 import concurrent.futures as cf
@@ -38,7 +41,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 BIN = os.path.join(ROOT, "build", "VTLUHToAXI4")
 CORPUS = os.path.join(HERE, "corpus.json")
-CONFIG = "seed-sweep"          # the only knob today is +seed; see README stimulus backlog
+CONFIGS = ("wide", "seed-sweep")
+# B1/B2 knob values for the "wide" config (README stimulus backlog); defaults are 100 / 24 / 0 / 0.
+WIDE_CHOICES = {"njobs": (50, 100, 200, 400), "atomic_jobs": (8, 24, 32),
+                "a_stall_pct": (0, 10, 30, 60), "d_stall_pct": (0, 10, 30, 60)}
+
+
+def plusargs_for(config, seed):
+    """Deterministic per (config, seed): the same job always gets the same knobs."""
+    if config != "wide":
+        return []
+    r = random.Random(f"wide:{seed}")
+    return [f"+{k}={r.choice(v)}" for k, v in WIDE_CHOICES.items()]
 
 PASS_RE = re.compile(r"\*\*\* PASS:")
 
@@ -47,8 +61,8 @@ def build():
     subprocess.run(["make", "-C", ROOT, "build"], check=True)
 
 
-def repro_cmd(seed):
-    return f"(cd build && ./VTLUHToAXI4 +seed={seed})"
+def repro_cmd(seed, plusargs=()):
+    return f"(cd build && ./VTLUHToAXI4 +seed={seed}{''.join(' ' + p for p in plusargs)})"
 
 
 def signature(text, rc, timed_out):
@@ -75,16 +89,17 @@ def signature(text, rc, timed_out):
 def run_job(job, outdir, timeout):
     """Run one (config, seed) job in its own dir; keep the waveform only on failure."""
     i, seed = job["job"], job["seed"]
+    config, plus = job.get("config", "seed-sweep"), list(job.get("plusargs", []))
     d = os.path.join(outdir, f"j{i:05d}_s{seed}")
     os.makedirs(d, exist_ok=True)
     log = os.path.join(d, "run.log")
-    rec = {"job": i, "seed": seed, "config": CONFIG, "status": "FAIL",
-           "signature": "", "log": os.path.relpath(log, ROOT), "repro": repro_cmd(seed)}
+    rec = {"job": i, "seed": seed, "config": config, "plusargs": plus, "status": "FAIL",
+           "signature": "", "log": os.path.relpath(log, ROOT), "repro": repro_cmd(seed, plus)}
     if not os.path.exists(BIN):
         rec["signature"] = "BUILD_MISSING (run `make rr-build`)"
         _write(log, "", rec["signature"])
         return rec
-    cmd = [BIN, f"+seed={seed}"]
+    cmd = [BIN, f"+seed={seed}"] + plus
     timed_out, rc, text = False, 0, ""
     try:
         p = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=timeout)
@@ -113,14 +128,15 @@ def cmd_run(a):
     out = a.out or os.path.join(HERE, "runs", ts)
     os.makedirs(out, exist_ok=True)
     seed_base = a.seed_base if a.seed_base is not None else random.SystemRandom().randrange(1, 2**30)
-    jobs = [{"job": i, "seed": seed_base + i} for i in range(a.n)]
+    jobs = [{"job": i, "seed": seed_base + i, "config": a.config,
+             "plusargs": plusargs_for(a.config, seed_base + i)} for i in range(a.n)]
     results = os.path.join(out, "results.jsonl")
     with cf.ThreadPoolExecutor(a.jobs) as ex, open(results, "w") as f:
         for r in ex.map(lambda j: run_job(j, out, a.timeout), jobs):
             f.write(json.dumps(r) + "\n")
             f.flush()
     fail = sum(1 for ln in open(results) if '"status": "PASS"' not in ln)
-    print(f"rr run: {out} seed_base={seed_base} jobs={a.n} fail={fail}")
+    print(f"rr run: {out} config={a.config} seed_base={seed_base} jobs={a.n} fail={fail}")
     return 1 if fail else 0
 
 
@@ -138,7 +154,9 @@ def cmd_triage(a):
     for n, sig in enumerate(sorted(clusters, key=lambda s: -len(clusters[s]))):
         rs = sorted(clusters[sig], key=lambda r: r["seed"])
         tri.append({"cluster": f"c{n}", "signature": sig, "count": len(rs),
-                    "repro": {"seed": rs[0]["seed"], "cmd": rs[0]["repro"], "log": rs[0]["log"]},
+                    "repro": {"seed": rs[0]["seed"], "cmd": rs[0]["repro"], "log": rs[0]["log"],
+                              "config": rs[0].get("config", "seed-sweep"),
+                              "plusargs": rs[0].get("plusargs", [])},
                     "seeds": [r["seed"] for r in rs][:20]})
     json.dump({"jobs": len(res), "failing": sum(c["count"] for c in tri), "clusters": tri},
               open(os.path.join(a.dir, "triage.json"), "w"), indent=1)
@@ -164,7 +182,8 @@ def cmd_promote(a):
     cl = next(c for c in tri["clusters"] if c["cluster"] == a.cluster)
     c = _corpus()
     new_id = f"rr{len(c) + 1:04d}"
-    c.append({"id": new_id, "kind": "repro", "config": CONFIG, "seed": cl["repro"]["seed"],
+    c.append({"id": new_id, "kind": "repro", "config": cl["repro"].get("config", "seed-sweep"),
+              "plusargs": cl["repro"].get("plusargs", []), "seed": cl["repro"]["seed"],
               "signature": cl["signature"], "fixed": False, "note": a.note or "", "fixed_by": ""})
     _save(c)
     print(f"promoted {a.cluster} -> {new_id} (seed={cl['repro']['seed']})")
@@ -187,13 +206,18 @@ def cmd_replay(a):
     out = os.path.join(HERE, "runs", "replay")
     os.makedirs(out, exist_ok=True)
     with cf.ThreadPoolExecutor(a.jobs) as ex:
-        rs = list(ex.map(lambda e: (e, run_job({"job": 0, "seed": e["seed"]}, out, a.timeout)), c))
+        rs = list(ex.map(lambda ie: (ie[1], run_job({"job": ie[0], "seed": ie[1]["seed"],
+                                                     "config": ie[1].get("config", "seed-sweep"),
+                                                     "plusargs": ie[1].get("plusargs", [])},
+                                                    out, a.timeout)), enumerate(c)))
     bad = 0
     for e, r in rs:
         gate = bool(e.get("fixed")) and r["status"] != "PASS"
         bad += gate
         tag = "GATE-FAIL " if gate else ("ok " if e.get("fixed") else "")
-        print(f"  {e['id']:8} fixed={str(bool(e.get('fixed'))):5} {r['status']:4} {tag}seed={e['seed']} {r['signature']}")
+        plus = " ".join(e.get("plusargs", []))
+        print(f"  {e['id']:8} fixed={str(bool(e.get('fixed'))):5} {r['status']:4} {tag}seed={e['seed']}"
+              f"{' ' + plus if plus else ''} {r['signature']}")
     print(f"rr replay: {len(c)} corpus entries, {bad} gating failure(s)")
     return 1 if bad else 0
 
@@ -208,6 +232,8 @@ def main():
     r.add_argument("--seed-base", type=int)
     r.add_argument("--out")
     r.add_argument("--timeout", type=int, default=300)
+    r.add_argument("--config", choices=CONFIGS, default="wide",
+                   help="wide (default): also randomise the B1/B2 knobs per job; seed-sweep: +seed only")
     t = sp.add_parser("triage")
     t.add_argument("dir")
     p = sp.add_parser("promote")

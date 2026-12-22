@@ -88,5 +88,69 @@
   "fixed": true,
   "note": "F2 (multi-beat variant: +seed=139 -> job 127 Get @0xec0 beats 2 & 3 mismatched, a size-5 burst racing a later same-address Put). Same root cause and fix as rr0003 (disjoint read/write address halves). See README.md F2.",
   "fixed_by": "swarm/2026-12-18-rr-f1f2 (TB stimulus fix, no DUT change)"
+ },
+ {
+  "id": "wide0001",
+  "kind": "baseline-anchor",
+  "config": "wide",
+  "plusargs": [
+   "+njobs=200",
+   "+atomic_jobs=24",
+   "+a_stall_pct=30",
+   "+d_stall_pct=60"
+  ],
+  "seed": 1,
+  "signature": "",
+  "fixed": true,
+  "note": "B1/B2 anchor: the knobs rr.py's wide config draws for seed 1 (longer sweep, A bubbles + heavy D back-pressure).",
+  "fixed_by": "swarm/2026-12-22-rr-stimulus (B1/B2 knobs; gated in CI rr-replay)"
+ },
+ {
+  "id": "wide0002",
+  "kind": "baseline-anchor",
+  "config": "wide",
+  "plusargs": [
+   "+njobs=400",
+   "+atomic_jobs=32",
+   "+a_stall_pct=60",
+   "+d_stall_pct=60"
+  ],
+  "seed": 7,
+  "signature": "",
+  "fixed": true,
+  "note": "B1/B2 anchor: envelope corner - longest sweep, all 32 atomic slots, max A and D stalls.",
+  "fixed_by": "swarm/2026-12-22-rr-stimulus (B1/B2 knobs; gated in CI rr-replay)"
+ },
+ {
+  "id": "wide0003",
+  "kind": "baseline-anchor",
+  "config": "wide",
+  "plusargs": [
+   "+njobs=50",
+   "+atomic_jobs=8",
+   "+a_stall_pct=60",
+   "+d_stall_pct=0"
+  ],
+  "seed": 11,
+  "signature": "",
+  "fixed": true,
+  "note": "B2 anchor: A-channel valid bubbles only (incl. between beats of multi-beat Puts); D keeps the fixed pattern.",
+  "fixed_by": "swarm/2026-12-22-rr-stimulus (B1/B2 knobs; gated in CI rr-replay)"
+ },
+ {
+  "id": "wide0004",
+  "kind": "baseline-anchor",
+  "config": "wide",
+  "plusargs": [
+   "+njobs=100",
+   "+atomic_jobs=24",
+   "+a_stall_pct=0",
+   "+d_stall_pct=60"
+  ],
+  "seed": 13,
+  "signature": "",
+  "fixed": true,
+  "note": "B2 anchor: D-channel ready back-pressure only, default job counts.",
+  "fixed_by": "swarm/2026-12-22-rr-stimulus (B1/B2 knobs; gated in CI rr-replay)"
  }
 ]

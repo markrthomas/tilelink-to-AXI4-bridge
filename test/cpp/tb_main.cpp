@@ -22,6 +22,7 @@
 #include <map>
 #include <random>
 #include <cassert>
+#include <algorithm>
 #include <string>
 
 // ---------- Parameters ----------
@@ -107,6 +108,16 @@ public:
     int outstandingAtomic = 0;   // 0..1 (bridge has one atomic slot)
     int peakConcurrency   = 0;
 
+    // Back-pressure knobs (B2, test/random/README.md).  0 = off: the driver then behaves exactly as before (A
+    // presented as soon as a beat is ready, D ready on the fixed cyc%9 pattern) and stallRng is never drawn, so a
+    // run without +a_stall_pct/+d_stall_pct is byte-identical to the pre-knob TB.  The stall stream is its own RNG
+    // so the transaction/payload stream for a given +seed is unchanged by stalls.
+    int aStallPct = 0;           // % chance a NEW A beat is held back one more cycle (valid stays low)
+    int dStallPct = 0;           // % chance d_ready is low on a cycle (replaces the cyc%9 pattern)
+    bool aPresented = false;     // valid is up for the current beat: TileLink keeps it until the handshake
+    std::mt19937 stallRng{0};
+    long aStallCycles = 0, dStallCycles = 0;   // cycles the knobs actually held A back / dropped d_ready
+
     void drive(VTLUHToAXI4* dut) {
         if (!reqActive && !reqQ.empty()) {
             curReq = reqQ.front();
@@ -114,7 +125,12 @@ public:
             reqActive = true;
             beatIdx = 0;
         }
-        if (reqActive) {
+        // B2 A-side stall: only before a beat is presented (never drop valid once it is up).
+        bool aHold = reqActive && !aPresented && aStallPct > 0 &&
+                     (int)(stallRng() % 100u) < aStallPct;
+        if (aHold) aStallCycles++;
+        if (reqActive && !aHold) {
+            aPresented = true;
             dut->io_tl_a_valid        = 1;
             dut->io_tl_a_bits_opcode  = curReq.opcode;
             dut->io_tl_a_bits_param   = curReq.param;
@@ -142,12 +158,18 @@ public:
             dut->io_tl_a_bits_corrupt = 0;
         }
         int cyc = (int)(main_time >> 1);
-        dut->io_tl_d_ready = (cyc % 9 == 4) ? 0 : 1;
+        if (dStallPct > 0) {
+            dut->io_tl_d_ready = ((int)(stallRng() % 100u) < dStallPct) ? 0 : 1;
+            if (!dut->io_tl_d_ready) dStallCycles++;
+        }
+        else
+            dut->io_tl_d_ready = (cyc % 9 == 4) ? 0 : 1;
     }
 
     void sample(VTLUHToAXI4* dut) {
         // A handshake
         if (reqActive && dut->io_tl_a_valid && dut->io_tl_a_ready) {
+            aPresented = false;                       // next beat (or request) may be held back again
             bool isPut = (curReq.opcode == OP_PutFull) || (curReq.opcode == OP_PutPart);
             bool isAtomic = (curReq.opcode == OP_Arithmetic) || (curReq.opcode == OP_Logical);
             bool legalSize = (isAtomic) ? (curReq.size <= BEAT_SIZE_LG) : (curReq.size <= 6);
@@ -467,6 +489,30 @@ int main(int argc, char** argv) {
     AXISlave axi;
     RefMem   ref;
 
+    // +seed=<n> reseeds the random sweep (`make wave` passes a fresh one); default 0xC0FFEE.
+    uint32_t seed = 0xC0FFEE;
+    if (const char* arg = Verilated::commandArgsPlusMatch("seed=")) {
+        if (*arg) seed = (uint32_t)std::strtoul(arg + std::strlen("+seed="), nullptr, 0);
+    }
+    // Stimulus knobs (B1/B2, test/random/README.md); all default to the pre-knob behaviour.
+    auto plusInt = [](const char* name, int dflt, int lo, int hi) {
+        std::string key = std::string(name) + "=";
+        const char* arg = Verilated::commandArgsPlusMatch(key.c_str());
+        if (!arg || !*arg) return dflt;
+        long v = std::strtol(arg + key.size() + 1, nullptr, 0);   // skip "+name="
+        return (int)std::max<long>(lo, std::min<long>(hi, v));
+    };
+    const int RANDOM_JOBS   = plusInt("njobs", 100, 1, 5000);       // B1: random-sweep length
+    const int ATOMIC_STRESS = plusInt("atomic_jobs", 24, 0, 32);   // B1: 32 unique 8-byte slots at 0x4000
+    tl.aStallPct = plusInt("a_stall_pct", 0, 0, 90);                // B2: A-channel valid bubbles
+    tl.dStallPct = plusInt("d_stall_pct", 0, 0, 90);                // B2: D-channel ready back-pressure
+    tl.stallRng.seed(seed ^ 0x5A11u);
+    const bool knobsSet = RANDOM_JOBS != 100 || ATOMIC_STRESS != 24 || tl.aStallPct || tl.dStallPct;
+    // Timeouts scale with run length and stall rate (1x at the defaults, so default runs are unchanged).
+    const int maxStall   = std::max(tl.aStallPct, tl.dStallPct);
+    const int timeScale  = std::max(1, (RANDOM_JOBS + ATOMIC_STRESS * 2 + 99) / 124) * 100 / (100 - maxStall);
+    const int waitScale  = knobsSet ? std::max(1, timeScale) : 1;
+
     auto step = [&]() {
         // LOAD-BEARING ORDERING — do not reorder drive/sample/edge:
         //   1. clock=0; drive inputs; eval combinational outputs
@@ -556,7 +602,7 @@ int main(int argc, char** argv) {
     };
 
     auto wait_all = [&]() {
-        const int TIMEOUT = 10000;
+        const int TIMEOUT = 10000 * waitScale;
         int start = main_time;
         while (main_time - start < TIMEOUT) {
             step();
@@ -675,16 +721,14 @@ int main(int argc, char** argv) {
 
     // Randomized sweep — 100 jobs with rotating sources to keep the parallel
     // engines fed and exercise the D-arbiter under load.
-    // +seed=<n> reseeds it (`make wave` passes a fresh one); default 0xC0FFEE.
-    uint32_t seed = 0xC0FFEE;
-    if (const char* arg = Verilated::commandArgsPlusMatch("seed=")) {
-        if (*arg) seed = (uint32_t)std::strtoul(arg + std::strlen("+seed="), nullptr, 0);
-    }
+    // (+seed was parsed at the top of main, with the B1/B2 knobs.)
     std::printf("Randomized sweep seed = %u (replay with +seed=%u)\n", seed, seed);
+    if (knobsSet)
+        std::printf("Stimulus knobs: +njobs=%d +atomic_jobs=%d +a_stall_pct=%d +d_stall_pct=%d\n",
+                    RANDOM_JOBS, ATOMIC_STRESS, tl.aStallPct, tl.dStallPct);
     std::mt19937 rng(seed);
     std::uniform_int_distribution<int> sizeDist(0, 5);  // up to 32B
     std::uniform_int_distribution<int> opDist(0, 5);    // bias toward put/get over hint
-    const int RANDOM_JOBS = 100;
     for (int t = 0; t < RANDOM_JOBS; t++) {
         // Draws, in the original order (size, address, source-variety, opcode),
         // so payloads are byte-identical to the pre-fix stream — only the source
@@ -759,7 +803,6 @@ int main(int argc, char** argv) {
     // No wait_all between pairs — the init Puts pile into the write engine
     // while the previous atomic's RMW is still mid-flight, exercising the
     // shared-W-channel arbitration path between atomic and write engines.
-    const int ATOMIC_STRESS = 24;
     for (int i = 0; i < ATOMIC_STRESS; i++) {
         uint32_t a_addr = 0x4000u + (uint32_t)(i * 8);
         int      a_src  = ((i * 5) + 3) & 0xF;
@@ -776,7 +819,7 @@ int main(int argc, char** argv) {
     }
 
     // ---------- Run sim ----------
-    const int MAX_CYCLES = 200000;
+    const int MAX_CYCLES = 200000 * waitScale;
     int cyc = 0;
     while (cyc < MAX_CYCLES) {
         step();
@@ -869,6 +912,14 @@ int main(int argc, char** argv) {
     // convert it to lcov-format info from there.
     Verilated::threadContextp()->coveragep()->write("coverage.dat");
 #endif
+
+    if (knobsSet) {
+        std::printf("Stimulus knobs applied: %d random + %d atomic jobs, A held back %ld cycles, "
+                    "d_ready dropped %ld cycles\n", RANDOM_JOBS, ATOMIC_STRESS, tl.aStallCycles, tl.dStallCycles);
+        // A knob that is set but never bites is a broken knob, not coverage: fail it.
+        CHECK(tl.aStallPct == 0 || tl.aStallCycles > 0, "+a_stall_pct=%d set but A was never held back", tl.aStallPct);
+        CHECK(tl.dStallPct == 0 || tl.dStallCycles > 0, "+d_stall_pct=%d set but d_ready was never dropped", tl.dStallPct);
+    }
 
     if (errs) {
         std::printf("\n*** FAIL: %d error(s), %zu jobs ***\n", errs, jobs.size());

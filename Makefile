@@ -196,7 +196,7 @@ help:
 	@echo "  regress-chi   lint-chi + sim-chi"
 	@echo "  coverage      Verilator --coverage build + coverage.info"
 	@echo "  rr-build      build the TL-UH sim for random regression (= build)"
-	@echo "  rr            random seeded sweep: make rr N=50 JOBS=8 [SEED=n]"
+	@echo "  rr            random sweep: make rr N=50 JOBS=8 [SEED=n] [CONFIG=wide|seed-sweep] (wide = +seed + B1/B2 knobs)"
 	@echo "  rr-triage     cluster a run's failures: make rr-triage RUN=test/random/runs/<ts>"
 	@echo "  rr-replay     rerun the permanent corpus (gates on fixed entries; in ci)"
 	@echo "  stress        rerun the random-regression corpus (alias: rr-replay)"
@@ -574,7 +574,7 @@ RR_DIR := test/random
 rr-build: build
 
 rr: rr-build
-	python3 $(RR_DIR)/rr.py run --n $(or $(N),20) --jobs $(or $(JOBS),4) $(if $(SEED),--seed-base $(SEED))
+	python3 $(RR_DIR)/rr.py run --n $(or $(N),20) --jobs $(or $(JOBS),4) $(if $(SEED),--seed-base $(SEED)) $(if $(CONFIG),--config $(CONFIG))
 
 rr-triage:
 	@test -n "$(RUN)" || { echo "usage: make rr-triage RUN=$(RR_DIR)/runs/<timestamp>"; exit 2; }
