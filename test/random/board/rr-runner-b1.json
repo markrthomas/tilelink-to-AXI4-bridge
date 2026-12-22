@@ -25,19 +25,43 @@
    "state": "done",
    "step": 4,
    "msg": "test/random/runs/20261222T181905_873114Z/results.jsonl: 30/30 PASS; rr-replay 0 gating failures"
+  },
+  {
+   "t": "2026-12-22T18:34:19+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
+  },
+  {
+   "t": "2026-12-22T18:35:36+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "rr-build ok (sbt + verilator built VTLUHToAXI4); tools present, cloud-toolchain not needed"
+  },
+  {
+   "t": "2026-12-22T18:35:47+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "result jobs=30 fails=0 clusters=0"
+  },
+  {
+   "t": "2026-12-22T18:35:47+00:00",
+   "state": "done",
+   "step": 4,
+   "msg": "rr-build ok; make rr N=30 JOBS=4 SEED=7000: 30/30 PASS, 0 fail; rr-replay: 14 entries, 0 gating failures. Results: test/random/runs/20261222T183537_369341Z/results.jsonl"
   }
  ],
- "task": "Run make rr-build, make rr N=30 JOBS=4 SEED=1000, make rr-replay",
+ "task": "random regression N=30 JOBS=4 SEED=7000 + rr-replay",
  "steps": 4,
  "step": 4,
- "updated": "2026-12-22T18:19:16+00:00",
+ "updated": "2026-12-22T18:35:47+00:00",
  "branch": "swarm/2026-12-22-rr",
- "sha": "800faa7",
+ "sha": "105fbfd",
  "blocker": "",
  "results": {
   "jobs": 30,
   "fails": 0,
   "clusters": 0,
-  "note": "run test/random/runs/20261222T181905_873114Z seed_base=1000 wide; replay 14 entries 0 gating failures"
+  "note": "seed_base 7000 config=wide, 4 parallel; run dir test/random/runs/20261222T183537_369341Z"
  }
 }
