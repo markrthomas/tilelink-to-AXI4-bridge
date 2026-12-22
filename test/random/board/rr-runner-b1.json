@@ -31,14 +31,20 @@
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2026-12-22T18:35:36+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "rr-build ok (sbt + verilator built VTLUHToAXI4); tools present, cloud-toolchain not needed"
   }
  ],
  "task": "random regression N=30 JOBS=4 SEED=7000 + rr-replay",
  "steps": 4,
- "step": 0,
- "updated": "2026-12-22T18:34:19+00:00",
+ "step": 1,
+ "updated": "2026-12-22T18:35:36+00:00",
  "branch": "swarm/2026-12-22-rr",
- "sha": "968d069",
+ "sha": "8f1eca2",
  "blocker": "",
  "results": {
   "jobs": 30,
