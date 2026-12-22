@@ -1,6 +1,6 @@
 {
  "worker": "rr-debugger-f3",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2026-12-22T17:30:13+00:00",
@@ -13,13 +13,19 @@
    "state": "running",
    "step": 2,
    "msg": "root cause TB (local-error slot uncounted by wait_all + no drain before sweep); repro passes; running rr-replay"
+  },
+  {
+   "t": "2026-12-22T17:33:36+00:00",
+   "state": "done",
+   "step": 5,
+   "msg": "F3 fixed in TB (tb_main.cpp wait_all + directed->sweep drain), corpus rr0014; rr-replay 14/14, rr N=60 SEED=7000 0 fails, make check PASS; report in agent reply"
   }
  ],
  "task": "F3 seed 5048 source-9 directed->sweep overlap",
  "steps": 5,
- "step": 2,
- "updated": "2026-12-22T17:33:08+00:00",
+ "step": 5,
+ "updated": "2026-12-22T17:33:36+00:00",
  "branch": "swarm/2026-12-22-rr-f3",
- "sha": "d3d45b7",
+ "sha": "20cf250",
  "blocker": ""
 }
