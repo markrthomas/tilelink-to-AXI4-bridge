@@ -7,11 +7,14 @@ The swarm itself is the shared kit described in the block below; this repo's pro
 The Dockerfile's `tools` stage is built and smoke-tested by the `tools-image` workflow (first built 2026-12-19); from
 `main` it publishes `ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main` (linked to this repo, public via
 the repo), the base `docker/Dockerfile.railway` starts from.
-Railway runs two services from this repo: the **batch** (`railway.toml`: `entrypoint.sh ci`, publishes to
-`metrics-data`; first green run 2026-12-21 after the image took Yosys from the CI-pinned OSS CAD Suite) and **Swarm B**
-(`railway.swarm-rr.toml`, set as that service's config-file path; service variables `WITH_CLAUDE=1` - a build arg
-that adds Claude Code + gh to `docker/Dockerfile.railway` - `CLAUDE_CODE_OAUTH_TOKEN`, and a `GITHUB_TOKEN` with
-Contents + Pull requests write).  Both: Restart Policy Never, no cron.  `tools-image` smoke-builds the swarm image.
+Railway runs two services from this repo: the **batch** (`make ci` + metrics -> `metrics-data`; first green run
+2026-12-21 after the image took Yosys from the CI-pinned OSS CAD Suite) and **Swarm B** (`entrypoint.sh swarm --task
+docker/rr-swarm-task.md`; service variables `WITH_CLAUDE=1` - a build arg that adds Claude Code + gh to
+`docker/Dockerfile.railway` - `CLAUDE_CODE_OAUTH_TOKEN`, and a `GITHUB_TOKEN` with Contents + Pull requests write).
+Both: Dockerfile path `docker/Dockerfile.railway`, Restart Policy Never, no cron.  Railway's Config as Code
+(`railway.toml`) is deprecated - new services can't use a config file, existing ones stop reading it 2027-01-01 - so
+their settings live in `.railway/railway.ts` (Infrastructure as Code: `railway config plan` / `apply` from a logged-in
+CLI; dv-swarm-kit `docs/railway-iac.md`).  `tools-image` smoke-builds the swarm image.
 
 ## Random regression (`test/random/`, `make rr*`)
 The random tier exists now (bootstrapped 2026-12-18; **set `RR_STATUS=present` in `.claude/swarm.env`** — that file
