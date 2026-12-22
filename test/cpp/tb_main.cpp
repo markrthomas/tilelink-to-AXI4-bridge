@@ -606,7 +606,14 @@ int main(int argc, char** argv) {
         int start = main_time;
         while (main_time - start < TIMEOUT) {
             step();
-            if (tl.reqQ.empty() && !tl.reqActive &&
+            // F3 fix: also require every enqueued job's D response to have
+            // landed. The outstanding* counters only track legal-size
+            // Get/Put/Hint/Atomic, so local-error requests (unsupported
+            // opcode / out-of-envelope size, answered by the bridge's
+            // local-error slot) were invisible and wait_all could return with
+            // their denied AccessAck still pending.
+            if (tl.reqQ.empty() && !tl.reqActive && !tl.respActive &&
+                tl.doneResps.size() == jobs.size() &&
                 tl.outstandingGet == 0 && tl.outstandingPut == 0 &&
                 tl.outstandingHint == 0 && tl.outstandingAtomic == 0) return;
         }
@@ -718,6 +725,17 @@ int main(int argc, char** argv) {
     enqueue(mkGet    (0xD00, 3, 7), true, true);
     enqueue(mkUnsupported(0xF00, 3, 8), true, false);
     enqueue(mkGet    (0xF80, 7, 9), true, false, true);
+
+    // Drain the directed phase before the random sweep (F3 fix, corpus
+    // rr0014). Test 13 leaves sources 6-9 outstanding, and the
+    // sweep's family-partitioned ids (0-11) reuse them immediately. The bridge
+    // answers a local-error request from its own 1-deep slot (separate from
+    // the hint slot), so with D back-pressure the sweep's first Hint on source
+    // 9 was accepted and acknowledged before Test 13's denied Get on source 9
+    // -- two outstanding transactions on one id, which TileLink forbids, and
+    // the per-source scoreboard mis-paired them (seed 5048). The RNG stream
+    // below is untouched; only the directed/sweep boundary is serialised.
+    wait_all();
 
     // Randomized sweep — 100 jobs with rotating sources to keep the parallel
     // engines fed and exercise the D-arbiter under load.

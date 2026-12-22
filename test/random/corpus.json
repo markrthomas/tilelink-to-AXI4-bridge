@@ -152,5 +152,21 @@
   "fixed": true,
   "note": "B2 anchor: D-channel ready back-pressure only, default job counts.",
   "fixed_by": "swarm/2026-12-22-rr-stimulus (B1/B2 knobs; gated in CI rr-replay)"
+ },
+ {
+  "id": "rr0014",
+  "kind": "repro",
+  "config": "wide",
+  "plusargs": [
+   "+njobs=400",
+   "+atomic_jobs=32",
+   "+a_stall_pct=30",
+   "+d_stall_pct=60"
+  ],
+  "seed": 5048,
+  "signature": "FAIL ../test/cpp/tb_main.cpp:N: job N (source=N): size got=N want=N",
+  "fixed": true,
+  "note": "F3: directed Test 13 local-error Get (size 7, source 9) still pending when the sweep's first Hint reused source 9; the bridge's separate local-error and hint slots answered the Hint first and the per-source scoreboard mis-paired them (TB stimulus bug, no DUT change). | wait_all() now also waits for every expected D response (local-error requests were not counted) and is called between the directed phase and the sweep.",
+  "fixed_by": "swarm/2026-12-22-rr-f3 (tb_main.cpp)"
  }
 ]

@@ -111,6 +111,15 @@ only by the drained directed phase (or left at 0) — always deterministic. Cove
 unaffected (260/272 = 95.6% line, vs 95.1% before; both halves of the address range are still
 exercised).
 
+### F3 — directed→sweep source-id overlap *(FIXED)*
+
+`rr0014` (seed 5048, `+njobs=400 +atomic_jobs=32 +a_stall_pct=30 +d_stall_pct=60`). A directed size-7 Get
+(denied, served by the bridge's local-error slot) on source 9 was still outstanding when the sweep's first Hint
+reused source 9; under D back-pressure the HintAck overtook it and the per-source scoreboard mis-paired both.
+TB stimulus bug (same class as F1). **Fix:** `wait_all()` now also waits for every enqueued job's reply (it
+previously ignored local-error requests) and is called before the sweep. Open item: the atomic-stress section
+shares a source between each Put and Atomic (different engines) - latent F1-class risk, no failures seen.
+
 ## Rules (swarm doctrine, `CLAUDE.md`)
 
 - Never weaken a checker, the scoreboard or the golden model to get green. A failure is a
