@@ -7,12 +7,24 @@
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2026-12-22T17:29:20+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "result jobs=100 fails=1 clusters=1"
   }
  ],
  "task": "triage run 20261222T172845_664145Z",
  "steps": 3,
  "step": 0,
- "updated": "2026-12-22T17:28:50+00:00",
+ "updated": "2026-12-22T17:29:20+00:00",
  "branch": "swarm/2026-12-22-rr",
- "sha": "5aff658"
+ "sha": "75bd69f",
+ "results": {
+  "jobs": 100,
+  "fails": 1,
+  "clusters": 1,
+  "note": "c0 TB stimulus: Get src9 not drained before sweep Hint src9"
+ }
 }
