@@ -20,10 +20,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [Dockerfile, docker/Dockerfile.railway, railway.swarm-rr.toml, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+    paths: [Dockerfile, docker/Dockerfile.railway, .railway/railway.ts, verification/uvm/Makefile, .github/workflows/tools-image.yml]
   pull_request:
     branches: [main]
-    paths: [Dockerfile, docker/Dockerfile.railway, railway.swarm-rr.toml, verification/uvm/Makefile, .github/workflows/tools-image.yml]
+    paths: [Dockerfile, docker/Dockerfile.railway, .railway/railway.ts, verification/uvm/Makefile, .github/workflows/tools-image.yml]
 
 permissions:
   contents: read
