@@ -13,13 +13,25 @@
    "state": "running",
    "step": 1,
    "msg": "rr-build ok (sbt+verilator)"
+  },
+  {
+   "t": "2026-12-22T18:19:16+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "result jobs=30 fails=0 clusters=0"
   }
  ],
  "task": "Run make rr-build, make rr N=30 JOBS=4 SEED=1000, make rr-replay",
  "steps": 4,
  "step": 1,
- "updated": "2026-12-22T18:19:05+00:00",
+ "updated": "2026-12-22T18:19:16+00:00",
  "branch": "swarm/2026-12-22-rr",
- "sha": "7a8c7c2",
- "blocker": ""
+ "sha": "c7c1dac",
+ "blocker": "",
+ "results": {
+  "jobs": 30,
+  "fails": 0,
+  "clusters": 0,
+  "note": "run test/random/runs/20261222T181905_873114Z seed_base=1000 wide; replay 14 entries 0 gating failures"
+ }
 }
