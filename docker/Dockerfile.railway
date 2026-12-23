@@ -15,7 +15,7 @@
 ARG TOOLS_IMAGE=ghcr.io/markrthomas/tilelink-to-axi4-bridge/dv-tools:tools-main
 FROM ${TOOLS_IMAGE}
 
-# Swarm services only (the swarm service in .railway/railway.ts): set the Railway service variable WITH_CLAUDE=1 and Railway passes it
+# Swarm services only (tilelink-swarm-b, defined in dv-swarm-kit's .railway/railway.ts): set the Railway service variable WITH_CLAUDE=1 and Railway passes it
 # here as a build arg, adding Node + Claude Code + gh (same pins as the Dockerfile's WITH_CLAUDE block).  The batch
 # service leaves it unset, so its image is unchanged.
 ARG WITH_CLAUDE=0

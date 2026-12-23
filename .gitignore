@@ -98,3 +98,4 @@ build_dip/
 diplomatic/target/
 diplomatic/project/target/
 diplomatic/project/project/
+__pycache__/
