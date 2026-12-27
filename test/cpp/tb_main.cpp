@@ -835,22 +835,39 @@ int main(int argc, char** argv) {
     // Atomic concurrency stress.  Each atomic targets a unique 8-byte slot
     // in 0x4000-0x40F8 (disjoint from the random sweep's 0x000-0xFFF range),
     // preceded by an init Put so the "old value" snapshot is deterministic.
-    // No wait_all between pairs — the init Puts pile into the write engine
-    // while the previous atomic's RMW is still mid-flight, exercising the
-    // shared-W-channel arbitration path between atomic and write engines.
+    //
+    // F4 fix (test/random/README.md): the Put and the atomic of a pair used to share one source and were issued
+    // back to back - two outstanding requests on one source id (illegal in TileLink, the F1 class), and an
+    // atomic whose expected old value relied on an ordering TileLink does not give.  Now the atomic for slot i
+    // is issued only after slot i's init Put is acknowledged, and it overlaps the NEXT slot's init Put (a
+    // different slot), so the write engine's W beats still contend with the atomic engine's RMW on the shared
+    // W channel.  Puts use sources 0-7, atomics 8-15: the two requests in flight never share an id.
+    // The RNG draws per slot are unchanged (init, operand, param - in that order).
+    struct AtomicSlot { uint32_t addr; uint64_t init, op; int param; bool arith; };
+    std::vector<AtomicSlot> slots;
     for (int i = 0; i < ATOMIC_STRESS; i++) {
-        uint32_t a_addr = 0x4000u + (uint32_t)(i * 8);
-        int      a_src  = ((i * 5) + 3) & 0xF;
-        uint64_t a_init = ((uint64_t)rng() << 32) | rng();
-        uint64_t a_op   = ((uint64_t)rng() << 32) | rng();
-        enqueue(mkPutFull(a_addr, 3, a_src, {a_init}));
-        if (i & 1) {
-            int param = (int)(rng() % 5);     // ARITH: MIN/MAX/MINU/MAXU/ADD
-            enqueue(mkArithmetic(a_addr, 3, a_src, param, a_op));
-        } else {
-            int param = (int)(rng() % 4);     // LOGIC: XOR/OR/AND/SWAP
-            enqueue(mkLogical(a_addr, 3, a_src, param, a_op));
-        }
+        AtomicSlot a;
+        a.addr  = 0x4000u + (uint32_t)(i * 8);
+        a.init  = ((uint64_t)rng() << 32) | rng();
+        a.op    = ((uint64_t)rng() << 32) | rng();
+        a.arith = (i & 1) != 0;
+        a.param = a.arith ? (int)(rng() % 5)     // ARITH: MIN/MAX/MINU/MAXU/ADD
+                          : (int)(rng() % 4);    // LOGIC: XOR/OR/AND/SWAP
+        slots.push_back(a);
+    }
+    auto putSrc    = [](int i) { return ((i * 5) + 3) & 0x7; };
+    auto atomicSrc = [](int i) { return 0x8 | (((i * 5) + 3) & 0x7); };
+    if (!slots.empty()) {
+        enqueue(mkPutFull(slots[0].addr, 3, putSrc(0), {slots[0].init}));
+        wait_all();
+    }
+    for (int i = 0; i < (int)slots.size(); i++) {
+        const AtomicSlot& a = slots[i];
+        if (a.arith) enqueue(mkArithmetic(a.addr, 3, atomicSrc(i), a.param, a.op));
+        else         enqueue(mkLogical(a.addr, 3, atomicSrc(i), a.param, a.op));
+        if (i + 1 < (int)slots.size())
+            enqueue(mkPutFull(slots[i + 1].addr, 3, putSrc(i + 1), {slots[i + 1].init}));
+        if (i + 1 < (int)slots.size()) wait_all();   // the last atomic drains in the run loop below
     }
 
     // ---------- Run sim ----------

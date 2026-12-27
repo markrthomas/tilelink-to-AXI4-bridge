@@ -117,8 +117,14 @@ exercised).
 (denied, served by the bridge's local-error slot) on source 9 was still outstanding when the sweep's first Hint
 reused source 9; under D back-pressure the HintAck overtook it and the per-source scoreboard mis-paired both.
 TB stimulus bug (same class as F1). **Fix:** `wait_all()` now also waits for every enqueued job's reply (it
-previously ignored local-error requests) and is called before the sweep. Open item: the atomic-stress section
-shares a source between each Put and Atomic (different engines) - latent F1-class risk, no failures seen.
+previously ignored local-error requests) and is called before the sweep. **F4 (2026-12-27, TB stimulus, no DUT change):** the atomic-stress section issued each init Put and
+its Atomic on one source back to back - two outstanding requests on one source id, and an Atomic whose
+expected old value relied on an ordering TileLink does not give. A new **TileLink source-reuse monitor** in
+`TLDriver` fails any run that issues a request on a source still in flight (first A beat to last D beat;
+a D completing the same cycle frees it first). With the old stimulus it failed `rr0001`, `wide0001`,
+`wide0002` and `wide0004` in CI. The default run passed by timing luck, which is why this hid. Fix: slot
+i's Atomic waits for slot i's Put ack and overlaps slot i+1's Put (a different slot, so the shared-W-channel
+contention stays). Puts use sources 0-7, Atomics 8-15. The RNG draws per slot are unchanged.
 
 ## Rules (swarm doctrine, `CLAUDE.md`)
 
