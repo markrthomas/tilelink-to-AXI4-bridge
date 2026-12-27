@@ -118,6 +118,14 @@ public:
     std::mt19937 stallRng{0};
     long aStallCycles = 0, dStallCycles = 0;   // cycles the knobs actually held A back / dropped d_ready
 
+    // TileLink source-id monitor (F4, test/random/README.md): a master may not issue a request on a source id
+    // whose previous request has not had its D response yet.  Every request - including the ones the bridge
+    // answers itself with a local error - gets exactly one D response, so a source is in flight from its first
+    // A beat to its last D beat.  A D response completing on the same cycle frees the source first.
+    uint64_t srcInFlight = 0;    // bit per source id (ids are < 64 here)
+    long     srcReuse    = 0;    // requests issued on a source that was still in flight
+    int      srcReuseFirst = -1; // first offending source id (for the failure message)
+
     void drive(VTLUHToAXI4* dut) {
         if (!reqActive && !reqQ.empty()) {
             curReq = reqQ.front();
@@ -167,8 +175,10 @@ public:
     }
 
     void sample(VTLUHToAXI4* dut) {
+        int aNewSrc = -1;                             // source of a request whose FIRST A beat fires this cycle
         // A handshake
         if (reqActive && dut->io_tl_a_valid && dut->io_tl_a_ready) {
+            if (beatIdx == 0) aNewSrc = curReq.source & 63;
             aPresented = false;                       // next beat (or request) may be held back again
             bool isPut = (curReq.opcode == OP_PutFull) || (curReq.opcode == OP_PutPart);
             bool isAtomic = (curReq.opcode == OP_Arithmetic) || (curReq.opcode == OP_Logical);
@@ -214,6 +224,7 @@ public:
             if (respBeatIdx >= respBeats) {
                 doneResps.push_back(curResp);
                 respActive = false;
+                srcInFlight &= ~(1ull << (curResp.source & 63));   // source free again
                 // Last-beat completion: decrement outstanding for this kind.
                 if (curResp.opcode == D_AccessAck && outstandingPut > 0) {
                     outstandingPut--;
@@ -224,6 +235,12 @@ public:
                     outstandingHint--;
                 }
             }
+        }
+        if (aNewSrc >= 0) {
+            if (srcInFlight & (1ull << aNewSrc)) {
+                if (srcReuse++ == 0) srcReuseFirst = aNewSrc;
+            }
+            srcInFlight |= 1ull << aNewSrc;
         }
     }
 };
@@ -930,6 +947,9 @@ int main(int argc, char** argv) {
     // convert it to lcov-format info from there.
     Verilated::threadContextp()->coveragep()->write("coverage.dat");
 #endif
+
+    CHECK(tl.srcReuse == 0, "TileLink source reuse: %ld request(s) issued on a source still in flight (first: source %d)",
+          tl.srcReuse, tl.srcReuseFirst);
 
     if (knobsSet) {
         std::printf("Stimulus knobs applied: %d random + %d atomic jobs, A held back %ld cycles, "
