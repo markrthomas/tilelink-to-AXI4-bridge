@@ -118,6 +118,14 @@ public:
     std::mt19937 stallRng{0};
     long aStallCycles = 0, dStallCycles = 0;   // cycles the knobs actually held A back / dropped d_ready
 
+    // TileLink source-id monitor (F4, test/random/README.md): a master may not issue a request on a source id
+    // whose previous request has not had its D response yet.  Every request - including the ones the bridge
+    // answers itself with a local error - gets exactly one D response, so a source is in flight from its first
+    // A beat to its last D beat.  A D response completing on the same cycle frees the source first.
+    uint64_t srcInFlight = 0;    // bit per source id (ids are < 64 here)
+    long     srcReuse    = 0;    // requests issued on a source that was still in flight
+    int      srcReuseFirst = -1; // first offending source id (for the failure message)
+
     void drive(VTLUHToAXI4* dut) {
         if (!reqActive && !reqQ.empty()) {
             curReq = reqQ.front();
@@ -167,8 +175,10 @@ public:
     }
 
     void sample(VTLUHToAXI4* dut) {
+        int aNewSrc = -1;                             // source of a request whose FIRST A beat fires this cycle
         // A handshake
         if (reqActive && dut->io_tl_a_valid && dut->io_tl_a_ready) {
+            if (beatIdx == 0) aNewSrc = curReq.source & 63;
             aPresented = false;                       // next beat (or request) may be held back again
             bool isPut = (curReq.opcode == OP_PutFull) || (curReq.opcode == OP_PutPart);
             bool isAtomic = (curReq.opcode == OP_Arithmetic) || (curReq.opcode == OP_Logical);
@@ -214,6 +224,7 @@ public:
             if (respBeatIdx >= respBeats) {
                 doneResps.push_back(curResp);
                 respActive = false;
+                srcInFlight &= ~(1ull << (curResp.source & 63));   // source free again
                 // Last-beat completion: decrement outstanding for this kind.
                 if (curResp.opcode == D_AccessAck && outstandingPut > 0) {
                     outstandingPut--;
@@ -224,6 +235,12 @@ public:
                     outstandingHint--;
                 }
             }
+        }
+        if (aNewSrc >= 0) {
+            if (srcInFlight & (1ull << aNewSrc)) {
+                if (srcReuse++ == 0) srcReuseFirst = aNewSrc;
+            }
+            srcInFlight |= 1ull << aNewSrc;
         }
     }
 };
@@ -818,22 +835,39 @@ int main(int argc, char** argv) {
     // Atomic concurrency stress.  Each atomic targets a unique 8-byte slot
     // in 0x4000-0x40F8 (disjoint from the random sweep's 0x000-0xFFF range),
     // preceded by an init Put so the "old value" snapshot is deterministic.
-    // No wait_all between pairs — the init Puts pile into the write engine
-    // while the previous atomic's RMW is still mid-flight, exercising the
-    // shared-W-channel arbitration path between atomic and write engines.
+    //
+    // F4 fix (test/random/README.md): the Put and the atomic of a pair used to share one source and were issued
+    // back to back - two outstanding requests on one source id (illegal in TileLink, the F1 class), and an
+    // atomic whose expected old value relied on an ordering TileLink does not give.  Now the atomic for slot i
+    // is issued only after slot i's init Put is acknowledged, and it overlaps the NEXT slot's init Put (a
+    // different slot), so the write engine's W beats still contend with the atomic engine's RMW on the shared
+    // W channel.  Puts use sources 0-7, atomics 8-15: the two requests in flight never share an id.
+    // The RNG draws per slot are unchanged (init, operand, param - in that order).
+    struct AtomicSlot { uint32_t addr; uint64_t init, op; int param; bool arith; };
+    std::vector<AtomicSlot> slots;
     for (int i = 0; i < ATOMIC_STRESS; i++) {
-        uint32_t a_addr = 0x4000u + (uint32_t)(i * 8);
-        int      a_src  = ((i * 5) + 3) & 0xF;
-        uint64_t a_init = ((uint64_t)rng() << 32) | rng();
-        uint64_t a_op   = ((uint64_t)rng() << 32) | rng();
-        enqueue(mkPutFull(a_addr, 3, a_src, {a_init}));
-        if (i & 1) {
-            int param = (int)(rng() % 5);     // ARITH: MIN/MAX/MINU/MAXU/ADD
-            enqueue(mkArithmetic(a_addr, 3, a_src, param, a_op));
-        } else {
-            int param = (int)(rng() % 4);     // LOGIC: XOR/OR/AND/SWAP
-            enqueue(mkLogical(a_addr, 3, a_src, param, a_op));
-        }
+        AtomicSlot a;
+        a.addr  = 0x4000u + (uint32_t)(i * 8);
+        a.init  = ((uint64_t)rng() << 32) | rng();
+        a.op    = ((uint64_t)rng() << 32) | rng();
+        a.arith = (i & 1) != 0;
+        a.param = a.arith ? (int)(rng() % 5)     // ARITH: MIN/MAX/MINU/MAXU/ADD
+                          : (int)(rng() % 4);    // LOGIC: XOR/OR/AND/SWAP
+        slots.push_back(a);
+    }
+    auto putSrc    = [](int i) { return ((i * 5) + 3) & 0x7; };
+    auto atomicSrc = [](int i) { return 0x8 | (((i * 5) + 3) & 0x7); };
+    if (!slots.empty()) {
+        enqueue(mkPutFull(slots[0].addr, 3, putSrc(0), {slots[0].init}));
+        wait_all();
+    }
+    for (int i = 0; i < (int)slots.size(); i++) {
+        const AtomicSlot& a = slots[i];
+        if (a.arith) enqueue(mkArithmetic(a.addr, 3, atomicSrc(i), a.param, a.op));
+        else         enqueue(mkLogical(a.addr, 3, atomicSrc(i), a.param, a.op));
+        if (i + 1 < (int)slots.size())
+            enqueue(mkPutFull(slots[i + 1].addr, 3, putSrc(i + 1), {slots[i + 1].init}));
+        if (i + 1 < (int)slots.size()) wait_all();   // the last atomic drains in the run loop below
     }
 
     // ---------- Run sim ----------
@@ -930,6 +964,9 @@ int main(int argc, char** argv) {
     // convert it to lcov-format info from there.
     Verilated::threadContextp()->coveragep()->write("coverage.dat");
 #endif
+
+    CHECK(tl.srcReuse == 0, "TileLink source reuse: %ld request(s) issued on a source still in flight (first: source %d)",
+          tl.srcReuse, tl.srcReuseFirst);
 
     if (knobsSet) {
         std::printf("Stimulus knobs applied: %d random + %d atomic jobs, A held back %ld cycles, "

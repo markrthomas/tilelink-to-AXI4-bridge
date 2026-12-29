@@ -25,7 +25,8 @@ drives the runner→triage→debugger→test-author loop. Findings **F1** (sourc
 the sweep partitions source ids by engine family and uses disjoint read/write address halves, so no two concurrent
 transactions share a source id or alias an address. All seeds 1-500 PASS; corpus `rr0001-4` gate it. Stimulus backlog B1/B2 landed 2026-12-22:
 `+njobs` / `+atomic_jobs` / `+a_stall_pct` / `+d_stall_pct` (default = byte-identical old TB); `rr.py run` defaults to
-`--config wide` (knobs drawn per seed, recorded as `plusargs`); anchors `wide0001-4` gate them. See `test/random/README.md`.
+`--config wide` (knobs drawn per seed, recorded as `plusargs`); anchors `wide0001-4` gate them. **F3** (drain local-error requests before the sweep, `rr0014`) and **F4** (atomic Put/Atomic shared a
+source) were TB fixes; `TLDriver` now has a **source-reuse monitor** that fails any request on a source still in flight. See `test/random/README.md`.
 
 ## UVM tier (`verification/uvm/`, `cocotb/` on Verilator)
 SV-UVM env (Accellera uvm-core on Verilator **5.050** from source - apt Verilator can't compile uvm-core; the
