@@ -89,23 +89,35 @@ jobs:
         id: dipcache
         uses: actions/cache/restore@v4
         with:
+          # + the coursier/ivy download caches: the diplomatic build's deps (Chisel 6.7.0, Scala 2.13.12, ...) are not
+          # in setup-java's shared sbt cache (one key for every job, saved only by whichever job misses first), so
+          # without these every cocotb run re-fetched them from Maven Central (HTTP 429 on 2026-12-29, PR #71).
           path: |
             diplomatic/third_party/rocket-chip
             diplomatic/target
             diplomatic/project/target
+            ~/.cache/coursier/v1
+            ~/.ivy2/cache
           key: dip-${{ hashFiles('Makefile', 'diplomatic/build.sbt') }}-${{ hashFiles('diplomatic/src/**', 'src/main/scala/tlbridge/Bundles.scala') }}
           restore-keys: |
             dip-${{ hashFiles('Makefile', 'diplomatic/build.sbt') }}-
       - name: Diplomacy - elaborate wrapper + fuzz harness (make dip-elab)
+        id: dipelab
         run: time make dip-elab
       - name: Save rocket-chip checkout + diplomatic sbt build
-        if: always() && steps.dipcache.outputs.cache-hit != 'true'
+        # only after a successful elab, so a 429-interrupted download is never saved as the cache
+        if: always() && steps.dipelab.outcome == 'success' && steps.dipcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
+          # + the coursier/ivy download caches: the diplomatic build's deps (Chisel 6.7.0, Scala 2.13.12, ...) are not
+          # in setup-java's shared sbt cache (one key for every job, saved only by whichever job misses first), so
+          # without these every cocotb run re-fetched them from Maven Central (HTTP 429 on 2026-12-29, PR #71).
           path: |
             diplomatic/third_party/rocket-chip
             diplomatic/target
             diplomatic/project/target
+            ~/.cache/coursier/v1
+            ~/.ivy2/cache
           key: ${{ steps.dipcache.outputs.cache-primary-key }}
       - name: Diplomacy - rocket-chip TLFuzzer/TLRAMModel vs the bridge, seeds 1-5 (make dip-sweep)
         run: time make dip-sweep DIP_SEEDS="1 2 3 4 5"
