@@ -99,3 +99,6 @@ diplomatic/target/
 diplomatic/project/target/
 diplomatic/project/project/
 __pycache__/
+/docker/last-run-stream.jsonl
+/docker/last-run-stderr.log
+/docker/last-run-progress.log
