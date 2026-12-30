@@ -61,14 +61,20 @@
    "state": "running",
    "step": 1,
    "msg": "make rr-build ok (exit 0)"
+  },
+  {
+   "t": "2026-12-30T10:19:47+00:00",
+   "state": "running",
+   "step": 2,
+   "msg": "make rr N=30 JOBS=4 SEED=7000: 30 PASS / 0 FAIL"
   }
  ],
  "task": "make rr-build + make rr N=30 JOBS=4 SEED=7000",
  "steps": 3,
- "step": 1,
- "updated": "2026-12-30T10:19:42+00:00",
+ "step": 2,
+ "updated": "2026-12-30T10:19:47+00:00",
  "branch": "swarm/2026-12-30-1018-rr",
- "sha": "e4e7433",
+ "sha": "b7baf5f",
  "blocker": "",
  "results": {
   "jobs": 30,
