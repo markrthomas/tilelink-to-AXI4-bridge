@@ -55,14 +55,20 @@
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2026-12-31T10:21:28+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "cloud-toolchain.sh started (verilator 5.020 -> 5.050 build)"
   }
  ],
  "task": "Random regression: make rr-build then make rr N=30 JOBS=4 SEED=1000",
  "steps": 3,
- "step": 0,
- "updated": "2026-12-31T10:21:18+00:00",
+ "step": 1,
+ "updated": "2026-12-31T10:21:28+00:00",
  "branch": "swarm/2026-12-31-1021-rr",
- "sha": "c0e8266",
+ "sha": "de10761",
  "blocker": "",
  "results": {
   "jobs": 30,
