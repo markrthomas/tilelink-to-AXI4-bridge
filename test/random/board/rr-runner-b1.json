@@ -1,6 +1,6 @@
 {
  "worker": "rr-runner-b1",
- "state": "running",
+ "state": "blocked",
  "history": [
   {
    "t": "2026-12-22T18:17:58+00:00",
@@ -61,14 +61,20 @@
    "state": "running",
    "step": 1,
    "msg": "cloud-toolchain.sh started (verilator 5.020 -> 5.050 build)"
+  },
+  {
+   "t": "2026-12-31T10:26:15+00:00",
+   "state": "blocked",
+   "step": 1,
+   "msg": "STOPPED before make rr-build: docker/cloud-toolchain.sh exit 2 (verilator 5.050 source build: cc1plus killed, make Error 2). No rr run performed."
   }
  ],
  "task": "Random regression: make rr-build then make rr N=30 JOBS=4 SEED=1000",
  "steps": 3,
  "step": 1,
- "updated": "2026-12-31T10:21:28+00:00",
+ "updated": "2026-12-31T10:26:15+00:00",
  "branch": "swarm/2026-12-31-1021-rr",
- "sha": "de10761",
+ "sha": "d91f515",
  "blocker": "",
  "results": {
   "jobs": 30,
