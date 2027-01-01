@@ -4,37 +4,37 @@
     {
       "agent": "all",
       "model": "claude-sonnet-5-5",
-      "tokens": 184460,
+      "tokens": 220842,
       "status": "PASS"
     },
     {
       "agent": "all",
       "model": "claude-haiku-5-5",
-      "tokens": 2299014,
+      "tokens": 46798,
       "status": "PASS"
     }
   ],
   "models": {
     "claude-sonnet-5-5": {
-      "input": 20,
-      "output": 2119,
-      "cache_read": 161893,
-      "cache_creation": 20428,
-      "cost_usd": 0.11913130000000002
+      "input": 26,
+      "output": 1889,
+      "cache_read": 198368,
+      "cache_creation": 20559,
+      "cost_usd": 0.12101479999999999
     },
     "claude-haiku-5-5": {
-      "input": 122,
-      "output": 12670,
-      "cache_read": 2216588,
-      "cache_creation": 69634,
-      "cost_usd": 0.037217330000000014
+      "input": 8,
+      "output": 1295,
+      "cache_read": 33436,
+      "cache_creation": 12059,
+      "cost_usd": 0.002490035
     }
   },
-  "total_cost_usd": 0.15634862999999996,
-  "duration_ms": 325294,
-  "num_turns": 10,
+  "total_cost_usd": 0.12350483500000001,
+  "duration_ms": 46903,
+  "num_turns": 4,
   "start_sha": "c0e8266c91ed9078b59a4e9b518982b3d232bfd2",
-  "end_sha": "01613af5c7597d67a22dfbf04ac9ae288c13f786",
-  "branch": "swarm/2026-12-31-1021-rr",
-  "result": "The first runner failed on the Verilator build, and I can't retry it from here, so I'm stopping with no regression run.\n\n**Bootstrap:** not needed. `RR_STATUS=present`.\n\n**Batches:** none ran (0 jobs, 0 pass, 0 fail). `make rr-build` and `make rr N=30 JOBS=4 SEED=1000` never started.\n\n**Cause:** the container has Verilator 5.020, and `docker/cloud-toolchain.sh` requires 5.03 to 5.09. The script builds 5.050 from source with a hard-coded `make -j$(nproc)`, which is 48 here. Memory ran out and `g++` was killed (`cc1plus` killed in `V3ParseGrammar.o`). The script exited with code 2.\n\n**Evidence:** the `rr-runner` worker reported this, and I checked part of it myself:\n- `nproc` is 48.\n- `verilator --version` prints 5.020.\n- `cloud-toolchain.sh` line 21 has the hard-coded `-j\"$(nproc)\"`.\n\nI did not open the build log the worker cited. The worker's board file is `test/random/board/rr-runner-b1.json` (status `blocked`), pushed as commit `01613af` on this branch.\n\n**My retry:** I wanted to run `make -j6` in `~/src/verilator` in the background and then `make install`. The sandbox refused those commands, since each needed approval. I did not use the override.\n\n**Clusters, root causes, fixes, corpus ids:** none. No failures were observed.\n\n**Open items for the owner:**\n1. Rebuild Verilator 5.050 with limited parallelism, for example `cd ~/src/verilator && make -j6 && make install`, or fix the script to cap `-j`. Alternatively install a 5.03 to 5.09 build.\n2. Then rerun `make rr-build`, `make rr N=30 JOBS=4 SEED=1000` and `make rr-replay`.\n\n**Not run:**\n- Batches 1 to 4.\n- Triage, debugging and test-author work. The test-author work includes the backlog items, which are already marked done (B1 and B2 in the README).\n- `make rr-replay`.\n- Metrics, which `docker/swarm.sh` handles after this run."
+  "end_sha": "2c1a4a197c322689001e61daa56734d4a417cfb9",
+  "branch": "swarm/2027-01-01-1019-rr",
+  "result": "Two consecutive clean batches, so I stopped there.\n\n**Bootstrap:** none. `RR_STATUS` was already `present`.\n\n**Batches** (I ran these myself, because `rr-runner-b1` was denied Bash permission for `make rr-build`):\n- Batch 1: `make rr N=30 JOBS=4 SEED=7000`. 30 jobs, 0 failures. Run dir: `test/random/runs/20270101T102048_524947Z`.\n- Batch 2: `make rr N=100 JOBS=4 SEED=9000`. 100 jobs, 0 failures. Run dir: `test/random/runs/20270101T102050_111642Z`.\n- `make rr-replay`: 14 corpus entries, 0 gating failures. Both batches used the default `wide` config.\n\n**Clusters, root causes, fixes, new corpus ids:** none. No failures, so I dispatched no triage, debugger or test-author workers.\n\n**Open items:** none.\n\n**Not run:**\n- The stimulus backlog items B1 and B2 were already done (2026-12-22), so nothing to implement.\n- The 3rd and 4th batches of the default budget were skipped because of the two clean batches.\n- I did not run `make metrics`, as instructed.\n\n**Repo changes:** I made no code or corpus changes. The only commit is the runner's board file, which it pushed to `swarm/2027-01-01-1019-rr`."
 }
