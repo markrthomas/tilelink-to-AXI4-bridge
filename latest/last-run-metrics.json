@@ -4,37 +4,37 @@
     {
       "agent": "all",
       "model": "claude-sonnet-5-5",
-      "tokens": 220842,
+      "tokens": 190836,
       "status": "PASS"
     },
     {
       "agent": "all",
       "model": "claude-haiku-5-5",
-      "tokens": 46798,
+      "tokens": 60060,
       "status": "PASS"
     }
   ],
   "models": {
     "claude-sonnet-5-5": {
-      "input": 26,
-      "output": 1889,
-      "cache_read": 198368,
-      "cache_creation": 20559,
-      "cost_usd": 0.12101479999999999
+      "input": 22,
+      "output": 1722,
+      "cache_read": 167469,
+      "cache_creation": 21623,
+      "cost_usd": 0.12050290000000002
     },
     "claude-haiku-5-5": {
-      "input": 8,
-      "output": 1295,
-      "cache_read": 33436,
-      "cache_creation": 12059,
-      "cost_usd": 0.002490035
+      "input": 10,
+      "output": 1732,
+      "cache_read": 45765,
+      "cache_creation": 12553,
+      "cost_usd": 0.002893775
     }
   },
-  "total_cost_usd": 0.12350483500000001,
-  "duration_ms": 46903,
-  "num_turns": 4,
+  "total_cost_usd": 0.12339667500000001,
+  "duration_ms": 1163,
+  "num_turns": 1,
   "start_sha": "c0e8266c91ed9078b59a4e9b518982b3d232bfd2",
-  "end_sha": "2c1a4a197c322689001e61daa56734d4a417cfb9",
-  "branch": "swarm/2027-01-01-1019-rr",
-  "result": "Two consecutive clean batches, so I stopped there.\n\n**Bootstrap:** none. `RR_STATUS` was already `present`.\n\n**Batches** (I ran these myself, because `rr-runner-b1` was denied Bash permission for `make rr-build`):\n- Batch 1: `make rr N=30 JOBS=4 SEED=7000`. 30 jobs, 0 failures. Run dir: `test/random/runs/20270101T102048_524947Z`.\n- Batch 2: `make rr N=100 JOBS=4 SEED=9000`. 100 jobs, 0 failures. Run dir: `test/random/runs/20270101T102050_111642Z`.\n- `make rr-replay`: 14 corpus entries, 0 gating failures. Both batches used the default `wide` config.\n\n**Clusters, root causes, fixes, new corpus ids:** none. No failures, so I dispatched no triage, debugger or test-author workers.\n\n**Open items:** none.\n\n**Not run:**\n- The stimulus backlog items B1 and B2 were already done (2026-12-22), so nothing to implement.\n- The 3rd and 4th batches of the default budget were skipped because of the two clean batches.\n- I did not run `make metrics`, as instructed.\n\n**Repo changes:** I made no code or corpus changes. The only commit is the runner's board file, which it pushed to `swarm/2027-01-01-1019-rr`."
+  "end_sha": "abf58bc54218b37b1d52703d5259004496ead39b",
+  "branch": "swarm/2027-01-02-1017-rr",
+  "result": "That notification is just my earlier polling loop finishing. It only waited for a `results.jsonl` to appear, so it changes nothing in the report. The results stand: batch 1 (30 jobs) and batch 2 (100 jobs) both had 0 failures, and replay had 0 gating failures."
 }

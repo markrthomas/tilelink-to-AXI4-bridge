@@ -1,0 +1,40 @@
+{
+  "rc": 0,
+  "agents": [
+    {
+      "agent": "all",
+      "model": "claude-sonnet-5-5",
+      "tokens": 190836,
+      "status": "PASS"
+    },
+    {
+      "agent": "all",
+      "model": "claude-haiku-5-5",
+      "tokens": 60060,
+      "status": "PASS"
+    }
+  ],
+  "models": {
+    "claude-sonnet-5-5": {
+      "input": 22,
+      "output": 1722,
+      "cache_read": 167469,
+      "cache_creation": 21623,
+      "cost_usd": 0.12050290000000002
+    },
+    "claude-haiku-5-5": {
+      "input": 10,
+      "output": 1732,
+      "cache_read": 45765,
+      "cache_creation": 12553,
+      "cost_usd": 0.002893775
+    }
+  },
+  "total_cost_usd": 0.12339667500000001,
+  "duration_ms": 1163,
+  "num_turns": 1,
+  "start_sha": "c0e8266c91ed9078b59a4e9b518982b3d232bfd2",
+  "end_sha": "abf58bc54218b37b1d52703d5259004496ead39b",
+  "branch": "swarm/2027-01-02-1017-rr",
+  "result": "That notification is just my earlier polling loop finishing. It only waited for a `results.jsonl` to appear, so it changes nothing in the report. The results stand: batch 1 (30 jobs) and batch 2 (100 jobs) both had 0 failures, and replay had 0 gating failures."
+}
